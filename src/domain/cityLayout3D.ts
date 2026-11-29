@@ -530,6 +530,81 @@ export function shouldVehicleYieldToTraffic(
   return false;
 }
 
+/**
+ * Continuous IDM-inspired 3D Vehicle Speed Modulator & Deadlock-Free Collision Shield.
+ *
+ * Returns a smooth speed multiplier in `[0, 1]`:
+ * - `1.0` when road ahead is clear.
+ * - Smoothly decelerates between `minFollowGap` and `minStopGap` behind a same-lane leader.
+ * - `0.0` (full stop) when within unsafe headway or yielding at an intersection conflict.
+ *
+ * Guarantees deterministic asymmetric right-of-way (higher priority > vehicle further ahead > id tie-break),
+ * completely eliminating the need for any collision-bypass boost hack.
+ */
+export function computeSafeVehicleSpeedFactor(
+  self: MovingVehiclePose,
+  others: MovingVehiclePose[],
+  minStopGap = 5.6,
+  minFollowGap = 13.5,
+  minIntersectionGap = 6.2
+): number {
+  let factor = 1.0;
+
+  for (let i = 0; i < others.length; i += 1) {
+    const other = others[i]!;
+    if (other.id === self.id) continue;
+
+    const dx = other.x - self.x;
+    const dz = other.z - self.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > minFollowGap) continue;
+
+    if (dist < 0.08) {
+      if (other.priority > self.priority || (other.priority === self.priority && other.id < self.id)) {
+        return 0;
+      }
+      continue;
+    }
+
+    const ux = dx / dist;
+    const uz = dz / dist;
+    const forwardDot = self.fx * ux + self.fz * uz; // > 0 => other is ahead of self
+    const otherForwardDot = -(other.fx * ux + other.fz * uz); // > 0 => self is ahead of other
+    const headingAlign = self.fx * other.fx + self.fz * other.fz;
+    const lateralDist = Math.abs(-self.fz * dx + self.fx * dz);
+
+    // 1. Same-lane car-following: smooth continuous braking curve down to hard stop at minStopGap
+    if (forwardDot > 0.56 && headingAlign > 0.6 && lateralDist < 2.0) {
+      if (dist <= minStopGap) return 0;
+      const ratio = (dist - minStopGap) / Math.max(0.5, minFollowGap - minStopGap);
+      const smooth = Math.pow(Math.max(0, Math.min(1, ratio)), 1.35);
+      if (smooth < factor) factor = smooth;
+      continue;
+    }
+
+    // 2. Intersection / merge conflict shield (excludes clean separated oncoming lane passes)
+    if (forwardDot > 0.25 && lateralDist < 2.35 && dist < minIntersectionGap) {
+      const isCleanOppositePass = headingAlign < -0.48 && lateralDist > 1.3;
+      if (isCleanOppositePass) continue;
+
+      const mustYield =
+        other.priority > self.priority ||
+        (other.priority === self.priority &&
+          (forwardDot > otherForwardDot + 0.14 ||
+            (Math.abs(forwardDot - otherForwardDot) <= 0.14 && other.id < self.id)));
+
+      if (mustYield) {
+        if (dist <= minStopGap * 0.85) return 0;
+        const mergeRatio = (dist - minStopGap * 0.85) / Math.max(0.5, minIntersectionGap - minStopGap * 0.85);
+        const mergeFactor = Math.max(0, Math.min(1, mergeRatio)) * 0.4;
+        if (mergeFactor < factor) factor = mergeFactor;
+      }
+    }
+  }
+
+  return factor;
+}
+
 /** Ray-casting point-in-polygon test in 2D world coordinates. */
 export function pointInPolygon2D(px: number, pz: number, polygon: Vec2[]): boolean {
   let inside = false;

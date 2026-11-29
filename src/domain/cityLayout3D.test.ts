@@ -8,6 +8,7 @@ import {
 } from '@/data/davangereRealCity.generated';
 import {
   CorridorClearanceIndex,
+  computeSafeVehicleSpeedFactor,
   findGuaranteedSafePlot,
   findTightOffRoadPlot,
   generateCollisionFreeCityLayout,
@@ -110,6 +111,26 @@ describe('Davangere 3D Zero-Collision City Layout Engine', () => {
     expect(shouldVehicleYieldToTraffic(leadBus, fleet, 12.0, 8.2)).toBe(false);
     // Far bus (> 12 units behind) continues moving freely!
     expect(shouldVehicleYieldToTraffic(farBus, fleet, 12.0, 8.2)).toBe(false);
+  });
+
+  it('modulates vehicle speed smoothly with computeSafeVehicleSpeedFactor and resolves perpendicular crossings deadlock-free', () => {
+    const lead: MovingVehiclePose = { id: 'bus-1', x: 0, z: 20, fx: 0, fz: 1, priority: 2 };
+    const closeTail: MovingVehiclePose = { id: 'bus-2', x: 0, z: 14.8, fx: 0, fz: 1, priority: 2 };
+    const midTail: MovingVehiclePose = { id: 'bus-3', x: 0, z: 10.5, fx: 0, fz: 1, priority: 2 };
+
+    // Within minStopGap (5.6 units): full stop (0)
+    expect(computeSafeVehicleSpeedFactor(closeTail, [lead, closeTail], 5.6, 13.5, 6.2)).toBe(0);
+    // Between minStopGap and minFollowGap: smooth intermediate slowdown (0 < f < 1)
+    const midFactor = computeSafeVehicleSpeedFactor(midTail, [lead, midTail], 5.6, 13.5, 6.2);
+    expect(midFactor).toBeGreaterThan(0);
+    expect(midFactor).toBeLessThan(1);
+
+    // Perpendicular crossing between Ambulance (priority 3) and Bus (priority 2):
+    // Bus yields (0) while Ambulance keeps full speed (1) -> zero collision & zero circular deadlock!
+    const crossingAmb: MovingVehiclePose = { id: 'amb-1', x: 1.5, z: 0, fx: -1, fz: 0, priority: 3 };
+    const crossingBus: MovingVehiclePose = { id: 'bus-9', x: 0, z: -3.2, fx: 0, fz: 1, priority: 2 };
+    expect(computeSafeVehicleSpeedFactor(crossingBus, [crossingAmb, crossingBus], 5.6, 13.5, 6.2)).toBe(0);
+    expect(computeSafeVehicleSpeedFactor(crossingAmb, [crossingAmb, crossingBus], 5.6, 13.5, 6.2)).toBe(1);
   });
 
   it('guarantees ZERO road vertices or moving vehicles enter Kundavada Lake or TV Station Kere', () => {

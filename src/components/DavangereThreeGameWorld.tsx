@@ -23,9 +23,9 @@ import {
 import { haversineMeters } from '@/domain/busProvider';
 import {
   CorridorClearanceIndex,
+  computeSafeVehicleSpeedFactor,
   keepPointOutsideLakes,
   projectLngLat2D,
-  shouldVehicleYieldToTraffic,
   unproject2DToLngLat,
   type KeepOutZone,
   type MovingVehiclePose,
@@ -78,6 +78,13 @@ export interface UserStreetLocation {
   seq: number;
 }
 
+export interface ThreeCameraTelemetry {
+  coordinate: LngLat;
+  bearingDeg: number;
+  altitudeMeters: number;
+  fps: number;
+}
+
 interface DavangereThreeGameWorldProps {
   aiMode: CityAiMode;
   skyMood: ThreeSkyMood;
@@ -97,6 +104,7 @@ interface DavangereThreeGameWorldProps {
   highlightedOutageType?: 'bescom_power' | 'internet_fiber' | null;
   layerVisibility?: MapLayerVisibility;
   cinematicOrbit?: boolean;
+  resetNorthSeq?: number;
   focusTarget: ThreeWorldFocusTarget | null;
   onSelectBus: (busId: string) => void;
   onSelectAmbulance: (ambulanceId: string) => void;
@@ -107,6 +115,7 @@ interface DavangereThreeGameWorldProps {
   onFrontBusUpdate: (sighting: FrontBusSighting | null) => void;
   onTelemetryUpdate: (telemetry: LiveSimTelemetry, ambProgress: number) => void;
   onAmbulancePositionsUpdate?: (positions: Record<string, LngLat>) => void;
+  onCameraTelemetry?: (telemetry: ThreeCameraTelemetry) => void;
 }
 
 export function projectToWorld(coord: LngLat): THREE.Vector3 {
@@ -2158,7 +2167,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       attachLandmarkLabel('fly-clocktower', 'Davangere Clock Tower', 'rgba(15, 23, 42, 0.9)', '#F59E0B', ctPos, 24, 15, 2.9);
 
       // (12) DC OFFICE (ZILLADALITHA BHAVAN) — Detailed White 3-Dome Palace + Compound Border!
-      const dcPos = placeSafeLandmark('fly-dcoffice', [75.9025, 14.4518], 18, [0, -1]);
+      const dcPos = placeSafeLandmark('fly-dcoffice', [75.88883, 14.47596], 18, [0, -1]);
       const dcGrp = new THREE.Group();
       addLandmarkCompoundBorder(dcGrp, 17.2, 12.2, 0xe2e8f0, {
         padColor: 0x3b7a38,
@@ -2279,7 +2288,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       attachLandmarkLabel('fly-anjaneyatemple', 'Shamanur Anjaneya Temple', 'rgba(15, 23, 42, 0.9)', '#F97316', anjPos, 17, 17, 2.9);
 
       // (16) DAVANGERE RAILWAY STATION — Colonnaded Terminal + Overbridge + Tiranga + Border!
-      const railStnPos = placeSafeLandmark('fly-railway', [75.9235, 14.467], 15, [0, -1]);
+      const railStnPos = placeSafeLandmark('fly-railway', [75.91957, 14.46798], 15, [0, -1]);
       const rsGrp = new THREE.Group();
       addLandmarkCompoundBorder(rsGrp, 14.5, 10.5, 0x38bdf8, { padColor: 0xd6cfc2, hasWall: false });
       const rsMain = new THREE.Mesh(new THREE.BoxGeometry(24, 6.2, 7.0), stnColonnadeMat);
@@ -2868,8 +2877,6 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           t: Math.min(0.92, Math.max(0.08, (seedItem.initialOffsetRatio + idx * 0.055) % 0.85 + 0.07)),
           dir: (seedItem.direction === 'outbound' ? 1 : -1) as 1 | -1,
           dwellSec: 0,
-          stuckSec: 0,
-          boostSec: 0,
           currSpeed: 1.8, // smooth world-units/sec (~18-30 km/h constant everywhere!)
           mesh,
           fx: 0,
@@ -2885,14 +2892,100 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           t: Math.min(0.88, Math.max(0.1, unit.initialT)),
           dir: 1 as 1 | -1,
           dwellSec: 0,
-          stuckSec: 0,
-          boostSec: 0,
           currSpeed: unit.demoStatus === 'engaged' ? 3.2 : 2.0,
           mesh,
           fx: 0,
           fz: 1,
         };
       });
+
+      // Multi-class Instanced 3D Ambient Traffic (18 Cars + 14 Karnataka Auto-Rickshaws + 10 Motorcycles = ONLY 3 draw calls!)
+      type AmbientKind = 'car' | 'auto' | 'motorcycle';
+      interface SimAmbientVehicle {
+        id: string;
+        kind: AmbientKind;
+        instanceIndex: number;
+        rIdx: number;
+        t: number;
+        dir: 1 | -1;
+        laneOffset: number;
+        currSpeed: number;
+        baseCruise: number;
+        dwellSec: number;
+        x: number;
+        y: number;
+        z: number;
+        fx: number;
+        fz: number;
+      }
+
+      const CAR_COUNT = 18;
+      const AUTO_COUNT = 14;
+      const MOTO_COUNT = 10;
+      const carInstMesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.92, 0.56, 2.05),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.3 }),
+        CAR_COUNT
+      );
+      const autoInstMesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.76, 0.68, 1.38),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45, metalness: 0.12 }),
+        AUTO_COUNT
+      );
+      const motoInstMesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.38, 0.58, 1.02),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.35 }),
+        MOTO_COUNT
+      );
+      carInstMesh.castShadow = false;
+      autoInstMesh.castShadow = false;
+      motoInstMesh.castShadow = false;
+      scene.add(carInstMesh, autoInstMesh, motoInstMesh);
+
+      const CAR_PALETTE = [0xe2e8f0, 0x94a3b8, 0x38bdf8, 0xdc2626, 0x1e293b, 0xf8fafc, 0x64748b];
+      const MOTO_PALETTE = [0xef4444, 0x0ea5e9, 0xe2e8f0, 0x334155, 0xf97316];
+      const tmpColor = new THREE.Color();
+      const simAmbientVehicles: SimAmbientVehicle[] = [];
+      let carIdx = 0;
+      let autoIdx = 0;
+      let motoIdx = 0;
+      const totalAmbient = CAR_COUNT + AUTO_COUNT + MOTO_COUNT;
+      for (let ai = 0; ai < totalAmbient; ai += 1) {
+        const kind: AmbientKind =
+          ai < CAR_COUNT ? 'car' : ai < CAR_COUNT + AUTO_COUNT ? 'auto' : 'motorcycle';
+        const instanceIndex =
+          kind === 'car' ? carIdx++ : kind === 'auto' ? autoIdx++ : motoIdx++;
+        if (kind === 'car') {
+          tmpColor.setHex(CAR_PALETTE[instanceIndex % CAR_PALETTE.length]!);
+          carInstMesh.setColorAt(instanceIndex, tmpColor);
+        } else if (kind === 'motorcycle') {
+          tmpColor.setHex(MOTO_PALETTE[instanceIndex % MOTO_PALETTE.length]!);
+          motoInstMesh.setColorAt(instanceIndex, tmpColor);
+        }
+        const rIdx = ai % routeCurves.length;
+        const dir: 1 | -1 = ai % 2 === 0 ? 1 : -1;
+        const initT = 0.08 + (((ai * 0.237 + 0.11) % 0.84));
+        simAmbientVehicles.push({
+          id: `amb3d-${kind}-${instanceIndex}`,
+          kind,
+          instanceIndex,
+          rIdx,
+          t: initT,
+          dir,
+          laneOffset: kind === 'motorcycle' ? -1.55 : -1.25,
+          currSpeed: kind === 'auto' ? 1.6 : 2.1,
+          baseCruise: kind === 'auto' ? 2.0 : kind === 'motorcycle' ? 2.75 : 2.55,
+          dwellSec: 0,
+          x: 0,
+          y: 0.4,
+          z: 0,
+          fx: 0,
+          fz: 1,
+        });
+      }
+      if (carInstMesh.instanceColor) carInstMesh.instanceColor.needsUpdate = true;
+      if (motoInstMesh.instanceColor) motoInstMesh.instanceColor.needsUpdate = true;
+      const ambDummy = new THREE.Object3D();
 
       // Distinct 3D Municipal Waste Radar Fleet (Door-to-Door Auto-Tippers + Secondary Compactors)
       const simWasteVehicles = new Map<
@@ -3055,6 +3148,44 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         placedVehiclePts.push({ x: amb.mesh.group.position.x, z: amb.mesh.group.position.z });
       }
 
+      const evaluateCurveLanePose = (
+        curve: THREE.CatmullRomCurve3,
+        u: number,
+        dir: 1 | -1,
+        laneOffset: number
+      ): { x: number; y: number; z: number; fx: number; fz: number } => {
+        const cu = Math.min(0.996, Math.max(0.004, u));
+        const pt = curve.getPointAt(cu);
+        const tan = curve.getTangentAt(cu).normalize();
+        if (dir === -1) tan.negate();
+        const rx = -tan.z;
+        const rz = tan.x;
+        const safe = keepPointOutsideLakes(
+          { x: pt.x + rx * laneOffset, z: pt.z + rz * laneOffset },
+          waterPolys2D,
+          3.8
+        );
+        return { x: safe.x, y: pt.y, z: safe.z, fx: tan.x, fz: tan.z };
+      };
+
+      for (const av of simAmbientVehicles) {
+        const curve = routeCurves[av.rIdx]!;
+        for (let tries = 0; tries < 10; tries += 1) {
+          const pose = evaluateCurveLanePose(curve, av.t, av.dir, av.laneOffset);
+          av.x = pose.x;
+          av.y = pose.y + (av.kind === 'auto' ? 0.42 : 0.36);
+          av.z = pose.z;
+          av.fx = pose.fx;
+          av.fz = pose.fz;
+          const tooClose = placedVehiclePts.some(
+            (pt) => Math.hypot(pt.x - av.x, pt.z - av.z) < 9.5
+          );
+          if (!tooClose) break;
+          av.t = Math.min(0.92, Math.max(0.08, (av.t + 0.11) % 0.84 + 0.08));
+        }
+        placedVehiclePts.push({ x: av.x, z: av.z });
+      }
+
       // Click ANY 3D Bus OR ANY 3D Ambulance!
       const raycaster = new THREE.Raycaster();
       const pointer = new THREE.Vector2();
@@ -3110,10 +3241,16 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       let rafId = 0;
       let lastTime = performance.now();
       let clockSec = 0;
+      let simAccumSec = 0;
+      const FIXED_SIM_DT = 1 / 60;
       let lastEmit = 0;
+      let fpsFrames = 0;
+      let fpsWindowStart = performance.now();
+      let currentFps = 60;
       let trainT = 0.22;
       let trainDir: 1 | -1 = 1;
       let lastFocusSeq = 0;
+      let lastResetNorthSeq = propsRef.current.resetNorthSeq ?? 0;
       let lastViewMode: SimViewMode = propsRef.current.viewMode;
       let lastLocSeq = propsRef.current.userLocation.seq;
       let streetStandPos = projectToWorld([75.9212, 14.4633]);
@@ -3123,13 +3260,17 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         try {
           const dt = Math.min(0.05, (now - lastTime) / 1000);
           lastTime = now;
+          fpsFrames += 1;
+          if (now - fpsWindowStart >= 500) {
+            currentFps = Math.max(1, Math.min(120, Math.round((fpsFrames * 1000) / (now - fpsWindowStart))));
+            fpsFrames = 0;
+            fpsWindowStart = now;
+          }
 
           const p = propsRef.current;
           const isSmart = p.aiMode === 'smart_ai';
           const inc = INCIDENT_SCENARIOS.find((i) => i.id === p.incidentId) ?? INCIDENT_SCENARIOS[0]!;
           const hasIncident = inc.id !== 'none';
-
-          if (p.isPlaying) clockSec += dt * p.speedMultiplier;
 
           if (p.userLocation.seq !== lastLocSeq) {
             lastLocSeq = p.userLocation.seq;
@@ -3138,6 +3279,19 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
               target: new THREE.Vector3(streetStandPos.x, 2, streetStandPos.z),
               camPos: new THREE.Vector3(streetStandPos.x + 28, 18, streetStandPos.z + 28),
               frames: 45,
+            };
+          }
+
+          if ((p.resetNorthSeq ?? 0) !== lastResetNorthSeq) {
+            lastResetNorthSeq = p.resetNorthSeq ?? 0;
+            const horizDist = Math.max(
+              24,
+              Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z)
+            );
+            camFlightRef.current = {
+              target: controls.target.clone(),
+              camPos: new THREE.Vector3(controls.target.x, Math.max(24, camera.position.y), controls.target.z + horizDist),
+              frames: 28,
             };
           }
 
@@ -3231,40 +3385,17 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             rainGeo.attributes.position!.needsUpdate = true;
           }
 
-          const sigRed: boolean[] = [];
-          for (let i = 0; i < signalNodes3D.length; i += 1) {
-            const sv = signalNodes3D[i]!;
-            if (isSmart) {
-              sv.redMat.color.setHex(0x3a0c0c);
-              sv.amberMat.color.setHex(0x3b2805);
-              sv.greenMat.color.setHex(0x10b981);
-              sigRed.push(false);
-            } else {
-              const phase = (clockSec + sv.offset) % 14;
-              const isRed = phase < 7.5;
-              const isAmber = phase >= 7.5 && phase < 9.2;
-              sv.redMat.color.setHex(isRed ? 0xff2b2b : 0x3a0c0c);
-              sv.amberMat.color.setHex(isAmber ? 0xfbbf24 : 0x3b2805);
-              sv.greenMat.color.setHex(!isRed && !isAmber ? 0x22c55e : 0x063621);
-              sigRed.push(isRed);
-            }
-          }
-
-          // Realistic express train speed (4.5x slower, slows near Davangere Station, smooth ping-pong — NEVER disappears!)
+          // Fixed-timestep simulation accumulator (separated from render FPS for deterministic, collision-free traffic!)
           if (p.isPlaying) {
-            const distToStn = indianTrain.position.distanceTo(railStnPos);
-            const stnFactor = distToStn < 28 ? 0.35 : 1.0;
-            trainT += trainDir * dt * 0.0046 * stnFactor * p.speedMultiplier;
-            if (trainT >= 0.985) {
-              trainT = 0.985;
-              trainDir = -1;
-            } else if (trainT <= 0.015) {
-              trainT = 0.015;
-              trainDir = 1;
-            }
+            simAccumSec = Math.min(simAccumSec + dt * p.speedMultiplier, FIXED_SIM_DT * 4);
           }
-          placeOnCurve(indianTrain, railCurve, trainT, trainDir, 0);
+          const simSubsteps = p.isPlaying ? Math.max(1, Math.floor(simAccumSec / FIXED_SIM_DT)) : 1;
+          const stepDt = p.isPlaying ? FIXED_SIM_DT : 0;
+          if (p.isPlaying && simAccumSec >= FIXED_SIM_DT) {
+            simAccumSec -= simSubsteps * FIXED_SIM_DT;
+          }
 
+          const sigRed: boolean[] = new Array(signalNodes3D.length).fill(false);
           const allPoses: MovingVehiclePose[] = [
             ...simBuses.map((b) => ({
               id: b.id,
@@ -3272,7 +3403,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
               z: b.mesh.group.position.z,
               fx: b.fx,
               fz: b.fz,
-              priority: 1,
+              priority: 2,
             })),
             ...simAmbulances.map((a) => ({
               id: a.unit.id,
@@ -3280,23 +3411,27 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
               z: a.mesh.group.position.z,
               fx: a.fx,
               fz: a.fz,
-              priority: 2,
+              priority: 3,
+            })),
+            ...simAmbientVehicles.map((av) => ({
+              id: av.id,
+              x: av.x,
+              z: av.z,
+              fx: av.fx,
+              fz: av.fz,
+              priority: 1,
             })),
           ];
 
-          let queued = 0;
-          let nearestBus: (typeof simBuses)[number] | null = null;
-          let nearestBusWorldDist = Infinity;
-
-          const isApproachingRedSignal = (pos: THREE.Vector3, fx: number, fz: number): boolean => {
+          const isApproachingRedSignal = (px: number, pz: number, fx: number, fz: number): boolean => {
             if (isSmart) return false;
             for (let idx = 0; idx < signalNodes3D.length; idx += 1) {
               if (!sigRed[idx]) continue;
               const sv = signalNodes3D[idx]!;
-              const dx = sv.pos.x - pos.x;
-              const dz = sv.pos.z - pos.z;
+              const dx = sv.pos.x - px;
+              const dz = sv.pos.z - pz;
               const dist = Math.hypot(dx, dz);
-              // Hold ONLY while approaching stop-line (4.4 < dist < 9.5); once inside intersection, clear it cleanly!
+              // Hold strictly behind stop-line (4.4 < dist < 9.5); once inside junction, clear cleanly
               if (dist > 4.4 && dist < 9.5) {
                 const headingDot = (dx * fx + dz * fz) / dist;
                 if (headingDot > 0.45) return true;
@@ -3305,144 +3440,241 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             return false;
           };
 
-          for (let i = 0; i < simBuses.length; i += 1) {
-            const bus = simBuses[i]!;
-            const curve = routeCurves[bus.rIdx]!;
-            const curveLen = routeLengths[bus.rIdx]!;
-            const isSel = bus.id === p.selectedBusId;
-            bus.mesh.bodyMat.color.setHex(isSel ? 0xeab308 : isSmart ? 0x0284c7 : 0xc22026);
+          let queued = 0;
+          let nearestBus: (typeof simBuses)[number] | null = null;
+          let nearestBusWorldDist = Infinity;
 
-            const redBlocked = isApproachingRedSignal(bus.mesh.group.position, bus.fx, bus.fz);
-            const rawYield = shouldVehicleYieldToTraffic(allPoses[i]!, allPoses, 11.2, 5.4);
+          for (let sub = 0; sub < simSubsteps; sub += 1) {
+            if (stepDt > 0) clockSec += stepDt;
 
-            if (p.isPlaying) {
-              if (bus.boostSec > 0) {
-                bus.boostSec = Math.max(0, bus.boostSec - dt);
-              } else if (rawYield && !redBlocked) {
-                bus.stuckSec += dt;
-                if (bus.stuckSec > 3.6) {
-                  bus.stuckSec = 0;
-                  bus.boostSec = 1.8;
+            for (let i = 0; i < signalNodes3D.length; i += 1) {
+              const sv = signalNodes3D[i]!;
+              if (isSmart) {
+                sigRed[i] = false;
+                if (sub === simSubsteps - 1) {
+                  sv.redMat.color.setHex(0x3a0c0c);
+                  sv.amberMat.color.setHex(0x3b2805);
+                  sv.greenMat.color.setHex(0x10b981);
                 }
               } else {
-                bus.stuckSec = 0;
-              }
-            }
-
-            const trafficYield = rawYield && bus.boostSec <= 0;
-            const cruiseUnitsPerSec = isSmart ? 3.1 : hasIncident ? 1.35 : 2.15;
-            const targetSpd =
-              bus.dwellSec > 0 || redBlocked || trafficYield ? 0 : cruiseUnitsPerSec;
-
-            if (bus.dwellSec > 0) {
-              if (p.isPlaying) bus.dwellSec = Math.max(0, bus.dwellSec - dt);
-              bus.mesh.brakeMat.color.setHex(0xff2222);
-            } else if (redBlocked || trafficYield) {
-              queued += 1;
-              bus.mesh.brakeMat.color.setHex(0xff2222);
-            } else {
-              bus.mesh.brakeMat.color.setHex(0x7f1d1d);
-            }
-
-            // Smooth acceleration & braking (ZERO sudden jumps or teleport bursts!)
-            if (p.isPlaying) {
-              const accelRate = targetSpd === 0 ? 7.5 : 3.2;
-              bus.currSpeed += (targetSpd - bus.currSpeed) * Math.min(1, dt * accelRate);
-              if (bus.currSpeed > 0.04) {
-                bus.t += bus.dir * (bus.currSpeed / curveLen) * dt * p.speedMultiplier;
-                if (bus.t >= 0.992) {
-                  bus.t = 0.992;
-                  bus.dir = -1;
-                  bus.currSpeed = 0;
-                  bus.dwellSec = 1.6;
-                } else if (bus.t <= 0.008) {
-                  bus.t = 0.008;
-                  bus.dir = 1;
-                  bus.currSpeed = 0;
-                  bus.dwellSec = 1.6;
+                const phase = (clockSec + sv.offset) % 14;
+                const isRed = phase < 7.5;
+                const isAmber = phase >= 7.5 && phase < 9.2;
+                sigRed[i] = isRed;
+                if (sub === simSubsteps - 1) {
+                  sv.redMat.color.setHex(isRed ? 0xff2b2b : 0x3a0c0c);
+                  sv.amberMat.color.setHex(isAmber ? 0xfbbf24 : 0x3b2805);
+                  sv.greenMat.color.setHex(!isRed && !isAmber ? 0x22c55e : 0x063621);
                 }
               }
             }
 
-            const dirVec = placeOnCurve(bus.mesh.group, curve, bus.t, bus.dir, LEFT_LANE_OFFSET);
-            bus.fx = dirVec.fx;
-            bus.fz = dirVec.fz;
-            allPoses[i]!.x = bus.mesh.group.position.x;
-            allPoses[i]!.z = bus.mesh.group.position.z;
-            allPoses[i]!.fx = dirVec.fx;
-            allPoses[i]!.fz = dirVec.fz;
+            if (stepDt > 0) {
+              const distToStn = indianTrain.position.distanceTo(railStnPos);
+              const stnFactor = distToStn < 28 ? 0.35 : 1.0;
+              trainT += trainDir * stepDt * 0.0046 * stnFactor;
+              if (trainT >= 0.985) {
+                trainT = 0.985;
+                trainDir = -1;
+              } else if (trainT <= 0.015) {
+                trainT = 0.015;
+                trainDir = 1;
+              }
+            }
 
-            const dToUser = bus.mesh.group.position.distanceTo(streetStandPos);
-            if (dToUser < nearestBusWorldDist) {
-              nearestBusWorldDist = dToUser;
-              nearestBus = bus;
+            if (sub === simSubsteps - 1) {
+              queued = 0;
+              nearestBus = null;
+              nearestBusWorldDist = Infinity;
+            }
+
+            // 1. KSRTC / City Buses (Priority 2) — Continuous IDM Headway, ZERO collision-bypass hacks!
+            for (let i = 0; i < simBuses.length; i += 1) {
+              const bus = simBuses[i]!;
+              const curve = routeCurves[bus.rIdx]!;
+              const curveLen = routeLengths[bus.rIdx]!;
+
+              const redBlocked = isApproachingRedSignal(
+                allPoses[i]!.x,
+                allPoses[i]!.z,
+                bus.fx,
+                bus.fz
+              );
+              const headwayFactor = computeSafeVehicleSpeedFactor(allPoses[i]!, allPoses, 6.2, 13.8, 6.8);
+              const cruiseUnitsPerSec = isSmart ? 3.1 : hasIncident ? 1.35 : 2.15;
+              const targetSpd =
+                bus.dwellSec > 0 || redBlocked ? 0 : cruiseUnitsPerSec * headwayFactor;
+
+              if (bus.dwellSec > 0) {
+                if (stepDt > 0) bus.dwellSec = Math.max(0, bus.dwellSec - stepDt);
+              } else if (stepDt > 0) {
+                const accelRate = targetSpd < bus.currSpeed ? 8.2 : 3.0;
+                bus.currSpeed += (targetSpd - bus.currSpeed) * Math.min(1, stepDt * accelRate);
+                if (headwayFactor === 0) bus.currSpeed = Math.min(bus.currSpeed, 0.02);
+                if (bus.currSpeed > 0.04) {
+                  bus.t += bus.dir * (bus.currSpeed / curveLen) * stepDt;
+                  if (bus.t >= 0.992) {
+                    bus.t = 0.992;
+                    bus.dir = -1;
+                    bus.currSpeed = 0;
+                    bus.dwellSec = 2.0;
+                  } else if (bus.t <= 0.008) {
+                    bus.t = 0.008;
+                    bus.dir = 1;
+                    bus.currSpeed = 0;
+                    bus.dwellSec = 2.0;
+                  }
+                }
+              }
+
+              const dirVec = placeOnCurve(bus.mesh.group, curve, bus.t, bus.dir, LEFT_LANE_OFFSET);
+              bus.fx = dirVec.fx;
+              bus.fz = dirVec.fz;
+              allPoses[i]!.x = bus.mesh.group.position.x;
+              allPoses[i]!.z = bus.mesh.group.position.z;
+              allPoses[i]!.fx = dirVec.fx;
+              allPoses[i]!.fz = dirVec.fz;
+
+              if (sub === simSubsteps - 1) {
+                const isSel = bus.id === p.selectedBusId;
+                bus.mesh.bodyMat.color.setHex(isSel ? 0xeab308 : isSmart ? 0x0284c7 : 0xc22026);
+                if (bus.dwellSec > 0 || redBlocked || headwayFactor < 0.25) {
+                  if (bus.dwellSec <= 0) queued += 1;
+                  bus.mesh.brakeMat.color.setHex(0xff2222);
+                } else {
+                  bus.mesh.brakeMat.color.setHex(0x7f1d1d);
+                }
+                const dToUser = bus.mesh.group.position.distanceTo(streetStandPos);
+                if (dToUser < nearestBusWorldDist) {
+                  nearestBusWorldDist = dToUser;
+                  nearestBus = bus;
+                }
+              }
+            }
+
+            // 2. 108 Emergency Ambulances (Priority 3) — Green-wave priority without colliding!
+            const flip = Math.floor(now / 165) % 2 === 0;
+            for (let j = 0; j < simAmbulances.length; j += 1) {
+              const amb = simAmbulances[j]!;
+              const poseIdx = simBuses.length + j;
+              const isEngaged = amb.unit.demoStatus === 'engaged';
+
+              const curve = amb.unit.routeIndex === -1 ? ambMainCurve : routeCurves[amb.unit.routeIndex]!;
+              const curveLen = amb.unit.routeIndex === -1 ? ambMainLength : routeLengths[amb.unit.routeIndex]!;
+              const redBlocked = isEngaged
+                ? false
+                : isApproachingRedSignal(allPoses[poseIdx]!.x, allPoses[poseIdx]!.z, amb.fx, amb.fz);
+              const headwayFactor = computeSafeVehicleSpeedFactor(allPoses[poseIdx]!, allPoses, 5.4, 12.2, 6.2);
+              const baseAmbSpeed = isEngaged ? (isSmart ? 4.3 : 3.2) : 2.3;
+              const targetSpd = amb.dwellSec > 0 || redBlocked ? 0 : baseAmbSpeed * headwayFactor;
+
+              if (amb.dwellSec > 0) {
+                if (stepDt > 0) amb.dwellSec = Math.max(0, amb.dwellSec - stepDt);
+              } else if (stepDt > 0) {
+                const accelRate = targetSpd < amb.currSpeed ? 8.5 : 3.6;
+                amb.currSpeed += (targetSpd - amb.currSpeed) * Math.min(1, stepDt * accelRate);
+                if (headwayFactor === 0) amb.currSpeed = Math.min(amb.currSpeed, 0.02);
+                if (amb.currSpeed > 0.04) {
+                  amb.t += amb.dir * (amb.currSpeed / curveLen) * stepDt;
+                  if (amb.t >= 0.99) {
+                    amb.t = 0.99;
+                    amb.dir = -1;
+                    amb.currSpeed = 0;
+                    amb.dwellSec = 1.8;
+                  } else if (amb.t <= 0.01) {
+                    amb.t = 0.01;
+                    amb.dir = 1;
+                    amb.currSpeed = 0;
+                    amb.dwellSec = 1.8;
+                  }
+                }
+              }
+
+              const dirVec = placeOnCurve(amb.mesh.group, curve, amb.t, amb.dir, LEFT_LANE_OFFSET);
+              amb.fx = dirVec.fx;
+              amb.fz = dirVec.fz;
+              allPoses[poseIdx]!.x = amb.mesh.group.position.x;
+              allPoses[poseIdx]!.z = amb.mesh.group.position.z;
+              allPoses[poseIdx]!.fx = dirVec.fx;
+              allPoses[poseIdx]!.fz = dirVec.fz;
+
+              if (sub === simSubsteps - 1) {
+                amb.mesh.redSirenMat.color.setHex(isEngaged ? (flip ? 0xef4444 : 0x550000) : 0x10b981);
+                amb.mesh.blueSirenMat.color.setHex(isEngaged ? (flip ? 0x002255 : 0x2563eb) : 0x10b981);
+              }
+            }
+
+            // 3. Instanced Multi-Class Ambient 3D Traffic (Cars, Auto-Rickshaws, Motorcycles — Priority 1)
+            const ambOffset = simBuses.length + simAmbulances.length;
+            const ambientScale = isSmart ? 1.18 : hasIncident ? 0.56 : 0.92;
+            for (let k = 0; k < simAmbientVehicles.length; k += 1) {
+              const av = simAmbientVehicles[k]!;
+              const poseIdx = ambOffset + k;
+              const curve = routeCurves[av.rIdx]!;
+              const curveLen = routeLengths[av.rIdx]!;
+              const redBlocked = isApproachingRedSignal(av.x, av.z, av.fx, av.fz);
+              const stopGap = av.kind === 'motorcycle' ? 3.2 : av.kind === 'auto' ? 3.8 : 4.4;
+              const followGap = av.kind === 'motorcycle' ? 8.5 : 10.6;
+              const headwayFactor = computeSafeVehicleSpeedFactor(allPoses[poseIdx]!, allPoses, stopGap, followGap, 5.2);
+              const targetSpd =
+                av.dwellSec > 0 || redBlocked ? 0 : av.baseCruise * ambientScale * headwayFactor;
+
+              if (av.dwellSec > 0) {
+                if (stepDt > 0) av.dwellSec = Math.max(0, av.dwellSec - stepDt);
+              } else if (stepDt > 0) {
+                const accelRate = targetSpd < av.currSpeed ? 8.5 : 3.4;
+                av.currSpeed += (targetSpd - av.currSpeed) * Math.min(1, stepDt * accelRate);
+                if (headwayFactor === 0) av.currSpeed = Math.min(av.currSpeed, 0.01);
+                if (av.currSpeed > 0.03) {
+                  av.t += av.dir * (av.currSpeed / curveLen) * stepDt;
+                  if (av.t >= 0.99) {
+                    av.t = 0.99;
+                    av.dir = -1;
+                    av.currSpeed = 0;
+                    av.dwellSec = 1.6;
+                  } else if (av.t <= 0.01) {
+                    av.t = 0.01;
+                    av.dir = 1;
+                    av.currSpeed = 0;
+                    av.dwellSec = 1.6;
+                  }
+                }
+              }
+
+              const pose = evaluateCurveLanePose(curve, av.t, av.dir, av.laneOffset);
+              av.x = pose.x;
+              av.y = pose.y + (av.kind === 'auto' ? 0.42 : 0.36);
+              av.z = pose.z;
+              av.fx = pose.fx;
+              av.fz = pose.fz;
+              allPoses[poseIdx]!.x = av.x;
+              allPoses[poseIdx]!.z = av.z;
+              allPoses[poseIdx]!.fx = av.fx;
+              allPoses[poseIdx]!.fz = av.fz;
+
+              if (sub === simSubsteps - 1) {
+                if (av.dwellSec <= 0 && (redBlocked || headwayFactor < 0.25)) queued += 1;
+                ambDummy.position.set(av.x, av.y, av.z);
+                ambDummy.rotation.set(0, Math.atan2(av.fx, av.fz), 0);
+                ambDummy.scale.set(1, 1, 1);
+                ambDummy.updateMatrix();
+                if (av.kind === 'car') {
+                  carInstMesh.setMatrixAt(av.instanceIndex, ambDummy.matrix);
+                } else if (av.kind === 'auto') {
+                  autoInstMesh.setMatrixAt(av.instanceIndex, ambDummy.matrix);
+                } else {
+                  motoInstMesh.setMatrixAt(av.instanceIndex, ambDummy.matrix);
+                }
+              }
             }
           }
+
+          carInstMesh.instanceMatrix.needsUpdate = true;
+          autoInstMesh.instanceMatrix.needsUpdate = true;
+          motoInstMesh.instanceMatrix.needsUpdate = true;
+          placeOnCurve(indianTrain, railCurve, trainT, trainDir, 0);
 
           const flip = Math.floor(now / 165) % 2 === 0;
-          for (let j = 0; j < simAmbulances.length; j += 1) {
-            const amb = simAmbulances[j]!;
-            const poseIdx = simBuses.length + j;
-            const isEngaged = amb.unit.demoStatus === 'engaged';
-            amb.mesh.redSirenMat.color.setHex(isEngaged ? (flip ? 0xef4444 : 0x550000) : 0x10b981);
-            amb.mesh.blueSirenMat.color.setHex(isEngaged ? (flip ? 0x002255 : 0x2563eb) : 0x10b981);
-
-            const curve = amb.unit.routeIndex === -1 ? ambMainCurve : routeCurves[amb.unit.routeIndex]!;
-            const curveLen = amb.unit.routeIndex === -1 ? ambMainLength : routeLengths[amb.unit.routeIndex]!;
-            const redBlocked = isEngaged ? false : isApproachingRedSignal(amb.mesh.group.position, amb.fx, amb.fz);
-            const rawYield = shouldVehicleYieldToTraffic(allPoses[poseIdx]!, allPoses, 10.0, 5.0);
-
-            if (p.isPlaying) {
-              if (amb.boostSec > 0) {
-                amb.boostSec = Math.max(0, amb.boostSec - dt);
-              } else if (rawYield && !redBlocked) {
-                amb.stuckSec += dt;
-                if (amb.stuckSec > 3.0) {
-                  amb.stuckSec = 0;
-                  amb.boostSec = 1.8;
-                }
-              } else {
-                amb.stuckSec = 0;
-              }
-            }
-            const trafficYield = rawYield && amb.boostSec <= 0;
-            const targetSpd =
-              amb.dwellSec > 0 || redBlocked || trafficYield
-                ? 0
-                : isEngaged
-                ? isSmart
-                  ? 4.4
-                  : 3.3
-                : 2.3;
-
-            if (amb.dwellSec > 0) {
-              if (p.isPlaying) amb.dwellSec = Math.max(0, amb.dwellSec - dt);
-            } else if (p.isPlaying) {
-              const accelRate = targetSpd === 0 ? 7.5 : 3.6;
-              amb.currSpeed += (targetSpd - amb.currSpeed) * Math.min(1, dt * accelRate);
-              if (amb.currSpeed > 0.04) {
-                amb.t += amb.dir * (amb.currSpeed / curveLen) * dt * p.speedMultiplier;
-                if (amb.t >= 0.99) {
-                  amb.t = 0.99;
-                  amb.dir = -1;
-                  amb.currSpeed = 0;
-                  amb.dwellSec = 1.4;
-                } else if (amb.t <= 0.01) {
-                  amb.t = 0.01;
-                  amb.dir = 1;
-                  amb.currSpeed = 0;
-                  amb.dwellSec = 1.4;
-                }
-              }
-            }
-            const dirVec = placeOnCurve(amb.mesh.group, curve, amb.t, amb.dir, LEFT_LANE_OFFSET);
-            amb.fx = dirVec.fx;
-            amb.fz = dirVec.fz;
-            allPoses[poseIdx]!.x = amb.mesh.group.position.x;
-            allPoses[poseIdx]!.z = amb.mesh.group.position.z;
-            allPoses[poseIdx]!.fx = dirVec.fx;
-            allPoses[poseIdx]!.fz = dirVec.fz;
-          }
 
           // Track pulsing 3D beacon directly on the selected ambulance so user sees its EXACT position!
           const layers = p.layerVisibility;
@@ -3630,6 +3862,19 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
               });
             }
 
+            if (p.onCameraTelemetry) {
+              const lookX = controls.target.x - camera.position.x;
+              const lookZ = controls.target.z - camera.position.z;
+              const bearingRad = Math.atan2(lookX, -lookZ);
+              const bearingDeg = ((bearingRad * 180) / Math.PI + 360) % 360;
+              p.onCameraTelemetry({
+                coordinate: unproject2DToLngLat(controls.target.x, controls.target.z),
+                bearingDeg,
+                altitudeMeters: Math.max(20, Math.round(camera.position.y * WORLD_METERS_PER_UNIT)),
+                fps: currentFps,
+              });
+            }
+
             p.onTelemetryUpdate(
               {
                 avgBusSpeedKmh: isSmart ? 34 : hasIncident ? 11 : 16,
@@ -3656,10 +3901,47 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
 
       cleanupFn = () => {
         cancelAnimationFrame(rafId);
+        for (const sp of satPlanes) {
+          sp.cancelLoads();
+        }
         controls.removeEventListener('start', onControlStart);
         window.removeEventListener('resize', onResize);
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
+
+        // Complete GPU VRAM disposal (geometries, materials, canvas/satellite textures, sprites & instanced buffers)
+        const disposedGeo = new Set<THREE.BufferGeometry>();
+        const disposedMat = new Set<THREE.Material>();
+        const disposedTex = new Set<THREE.Texture>();
+        const disposeMaterial = (mat: THREE.Material) => {
+          if (disposedMat.has(mat)) return;
+          disposedMat.add(mat);
+          const maybe = mat as unknown as Record<string, unknown>;
+          for (const key of ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'alphaMap']) {
+            const tex = maybe[key];
+            if (tex instanceof THREE.Texture && !disposedTex.has(tex)) {
+              disposedTex.add(tex);
+              tex.dispose();
+            }
+          }
+          mat.dispose();
+        };
+
+        scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points || obj instanceof THREE.Sprite) {
+            if (obj.geometry && !disposedGeo.has(obj.geometry)) {
+              disposedGeo.add(obj.geometry);
+              obj.geometry.dispose();
+            }
+            if (Array.isArray(obj.material)) {
+              for (const m of obj.material) disposeMaterial(m);
+            } else if (obj.material) {
+              disposeMaterial(obj.material);
+            }
+          }
+        });
+        scene.clear();
+
         controls.dispose();
         renderer.dispose();
         if (renderer.domElement.parentNode === container) {
