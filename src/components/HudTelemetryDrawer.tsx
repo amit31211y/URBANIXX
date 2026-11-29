@@ -769,16 +769,16 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
 
   return (
     <aside
-      className={`studio-panel fixed left-3 top-3 bottom-[68px] z-20 flex overflow-hidden rounded-[20px] text-[#F2F4F6] transition-all duration-200 ${
-        detailOpen ? 'w-[calc(100vw-1.5rem)] sm:w-[560px]' : 'w-[224px]'
+      className={`studio-panel fixed left-3 top-3 bottom-[68px] z-20 flex overflow-hidden rounded-[18px] text-[#F2F4F6] transition-all duration-200 ${
+        detailOpen ? 'w-[calc(100vw-1.5rem)] sm:w-[518px]' : 'w-[208px]'
       }`}
     >
-      {/* LEFT ARCHITECTURAL SIDEBAR RAIL — Linear / Apple-Grade Matte Obsidian */}
+      {/* LEFT ARCHITECTURAL SIDEBAR RAIL — Enterprise Obsidian GIS Navigation */}
       <nav
         aria-label="DAVANGERE ONE Primary Navigation"
         className={`${
           detailOpen ? 'hidden sm:flex' : 'flex'
-        } w-full sm:w-[216px] shrink-0 flex-col border-r border-white/[0.065] bg-[#0D0F12]`}
+        } w-full sm:w-[202px] shrink-0 flex-col border-r border-white/[0.065] bg-[#0D0F12]`}
       >
         {/* Brand Lockup + Cmd+K Spotlight Trigger */}
         <div className="border-b border-white/[0.065] px-3.5 py-3 space-y-2.5">
@@ -888,6 +888,37 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                   </button>
                 );
               })}
+
+              {/* 1-Click Prominent Entry to Stage 8 Repair Memory & 11-Step Judge Demo */}
+              <button
+                type="button"
+                onClick={() => {
+                  props.onChangeTab('civic');
+                  props.onChangeCivicSubTab('cityPulse');
+                  setDetailOpen(true);
+                  props.onFlyTo([75.9144, 14.4552], 16.5, 58, -16);
+                }}
+                className={`group relative mt-1 flex w-full items-start gap-2.5 rounded-[11px] border px-2.5 py-2 text-left transition-colors ${
+                  props.activeTab === 'civic' && props.civicSubTab === 'cityPulse'
+                    ? 'border-[#22C58B]/45 bg-[#12201B]'
+                    : 'border-[#22C58B]/20 bg-[#22C58B]/[0.06] hover:border-[#22C58B]/40 hover:bg-[#22C58B]/[0.12]'
+                }`}
+              >
+                <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#22C58B]" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-1">
+                    <span className="truncate text-[12px] font-semibold text-[#F2F4F6]">
+                      Repair Memory
+                    </span>
+                    <span className="hud-mono rounded bg-rose-500/20 px-1 py-0.5 text-[9px] font-semibold text-rose-300">
+                      DEMO
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-[10px] text-[#9DA4AE]">
+                    Recurrence AI · 11-step
+                  </span>
+                </span>
+              </button>
             </div>
           </div>
 
@@ -2056,23 +2087,56 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
 
         {/* ==================== 3. REAL-LIFE 3D DAVANGERE SIMULATOR ==================== */}
         {props.activeTab === 'sim' && (
-          <>
-            {/* Real-Life Street View + Locate Me + Exact Bus Right In Front of You! */}
-            <div className="rounded-xl border border-cyan-400/40 bg-cyan-950/35 p-3 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-cyan-200">{t.hud.simHeaderTitle}</span>
-                <span className="hud-mono text-[9px] text-emerald-300">HD 3D</span>
+          <div className="space-y-3 pb-6">
+            {/* Enterprise GIS Twin Control Card — Cohesive Obsidian + Single Jade Accent */}
+            <div className="rounded-[14px] border border-white/[0.08] bg-[#14181D] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-editorial text-[13px] font-semibold text-[#F2F4F6]">
+                    {t.hud.simHeaderTitle}
+                  </div>
+                  <div className="hud-mono text-[10px] text-[#8B949E]">
+                    EPSG:3857 Metric · 68 Collision-Free Units
+                  </div>
+                </div>
+                <span className="hud-mono rounded-md border border-[#22C58B]/30 bg-[#22C58B]/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#22C58B]">
+                  LIVE 3D
+                </span>
               </div>
 
+              {/* Quick Launch into Repair Memory Intelligence & 11-Step Judge Demo */}
+              <button
+                type="button"
+                onClick={() => {
+                  props.onChangeTab('civic');
+                  props.onChangeCivicSubTab('cityPulse');
+                  props.onFlyTo([75.9144, 14.4552], 16.5, 58, -16);
+                }}
+                className="flex w-full items-center justify-between rounded-[10px] border border-[#22C58B]/30 bg-[#0E1815] px-2.5 py-2 text-left hover:bg-[#13221D]"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#22C58B]" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[11.5px] font-semibold text-[#F2F4F6]">
+                      Repair Memory &amp; 11-Step Judge Demo
+                    </span>
+                    <span className="block truncate text-[10px] text-[#9DA4AE]">
+                      MCC A Block chronic recurrence · Explainable risk
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#22C58B]" />
+              </button>
+
               {/* Full City 3D Overview vs Eye-Level Street View IRL */}
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-black/45 p-0.5 ring-1 ring-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => props.onChangeSimViewMode('aerial')}
-                  className={`h-8 rounded-lg text-[11px] font-bold transition-colors ${
+                  className={`h-7 rounded-[8px] text-[11px] font-medium transition-colors ${
                     props.simViewMode === 'aerial'
-                      ? 'bg-cyan-400 text-slate-950'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                      ? 'bg-[#F2F4F6] font-semibold text-[#090A0B]'
+                      : 'text-[#9DA4AE] hover:text-[#F2F4F6]'
                   }`}
                 >
                   {t.hud.cityOverviewBtn}
@@ -2080,10 +2144,10 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                 <button
                   type="button"
                   onClick={() => props.onChangeSimViewMode('street')}
-                  className={`h-8 rounded-lg text-[11px] font-bold transition-colors ${
+                  className={`h-7 rounded-[8px] text-[11px] font-medium transition-colors ${
                     props.simViewMode === 'street'
-                      ? 'bg-cyan-400 text-slate-950'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                      ? 'bg-[#F2F4F6] font-semibold text-[#090A0B]'
+                      : 'text-[#9DA4AE] hover:text-[#F2F4F6]'
                   }`}
                 >
                   {t.hud.streetViewBtn}
@@ -2094,64 +2158,64 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
               <button
                 type="button"
                 onClick={props.onRequestGps}
-                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-sky-500 text-xs font-extrabold text-slate-950 hover:bg-sky-400"
+                className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#22C58B]/40 bg-[#22C58B]/15 text-[11.5px] font-semibold text-[#22C58B] hover:bg-[#22C58B]/25"
               >
                 <Navigation className="h-3.5 w-3.5" />
                 <span>{t.hud.locateMeBtn}</span>
               </button>
 
-              <label className="block text-[10px] text-slate-300">
-                Or stand at any Davangere street / bus stop (drag 3D view to look 360°)
+              <label className="block text-[10.5px] text-[#9DA4AE]">
+                Stand at any verified Davangere transit stop
                 <select
                   value={
                     BUS_STOP_PASSPORTS.find((s) => props.userLocation.label.includes(s.name))?.id ??
                     'stop-jayadeva'
                   }
                   onChange={(e) => props.onPickStreetStop(e.target.value)}
-                  className="mt-1 h-8 w-full rounded-lg border border-white/15 bg-slate-950 px-2 text-xs font-semibold text-white"
+                  className="mt-1 h-8 w-full rounded-[9px] border border-white/[0.1] bg-[#0B0D10] px-2 text-[11.5px] font-medium text-[#F2F4F6] focus:border-[#22C58B] focus:outline-none"
                 >
                   {BUS_STOP_PASSPORTS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      📍 {s.name}
+                    <option key={s.id} value={s.id} className="bg-[#0B0D10]">
+                      {s.name}
                     </option>
                   ))}
                 </select>
               </label>
 
               {props.gpsNotice && (
-                <p className="rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-[10px] text-amber-200">
+                <p className="rounded-lg border border-amber-400/25 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-200">
                   {props.gpsNotice}
                 </p>
               )}
 
               {/* Exact Approaching Bus Right In Front of You */}
               {props.frontBus && (
-                <div className="rounded-xl border border-yellow-400/40 bg-slate-950/85 p-2.5 space-y-1.5">
+                <div className="rounded-[11px] border border-white/[0.08] bg-[#0D1014] p-2.5 space-y-2">
                   <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-bold text-yellow-300">
+                    <span className="font-medium text-[#CBD5E1]">
                       {props.frontBus.bearingLabel}
                     </span>
-                    <span className="hud-mono rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                      DEMO SIM
+                    <span className="hud-mono rounded bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-300">
+                      SIMULATED
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <div>
-                      <span className="hud-mono rounded bg-yellow-400 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-950">
+                    <div className="min-w-0">
+                      <span className="hud-mono rounded bg-[#F2F4F6] px-1.5 py-0.5 text-[10.5px] font-bold text-[#090A0B]">
                         {props.frontBus.busNumber}
                       </span>
-                      <span className="ml-1.5 text-[11px] font-bold text-white">
+                      <span className="ml-1.5 text-[11px] font-semibold text-[#F2F4F6]">
                         {props.frontBus.routeNumber}
                       </span>
-                      <div className="mt-0.5 text-[10px] text-slate-300">
+                      <div className="mt-0.5 truncate text-[10.5px] text-[#9DA4AE]">
                         → {props.frontBus.destination}
                       </div>
                     </div>
-                    <div className="hud-mono text-right">
-                      <div className="text-sm font-extrabold text-emerald-400">
+                    <div className="hud-mono shrink-0 text-right">
+                      <div className="text-sm font-semibold text-[#22C58B]">
                         {props.frontBus.distanceMeters} m
                       </div>
-                      <div className="text-[10px] text-slate-300">~{props.frontBus.etaMinutes} min</div>
+                      <div className="text-[10px] text-[#9DA4AE]">~{props.frontBus.etaMinutes} min</div>
                     </div>
                   </div>
                   <button
@@ -2160,7 +2224,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                       props.onSelectBus(props.frontBus!.vehicleId);
                       props.onChangeTab('insideBus');
                     }}
-                    className="h-7 w-full rounded-lg bg-cyan-500/20 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/30"
+                    className="h-7 w-full rounded-[8px] border border-white/[0.08] bg-white/[0.04] text-[10.5px] font-medium text-[#E6E9EC] hover:bg-white/[0.1]"
                   >
                     {t.hud.liveStopTrackTitle} →
                   </button>
@@ -2168,7 +2232,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
               )}
 
               {/* Realistic Karnataka Lighting Mood */}
-              <div className="grid grid-cols-3 gap-1 pt-0.5">
+              <div className="grid grid-cols-3 gap-1 rounded-[10px] bg-black/45 p-0.5 ring-1 ring-white/[0.05]">
                 {(
                   [
                     ['day', t.hud.sunnyDay],
@@ -2180,10 +2244,10 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                     key={m}
                     type="button"
                     onClick={() => props.onChangeSkyMood(m)}
-                    className={`h-7 rounded-lg text-[10px] font-bold ${
+                    className={`h-7 rounded-[8px] text-[10.5px] font-medium ${
                       props.skyMood === m
-                        ? 'bg-amber-400 text-slate-950'
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                        ? 'bg-[#222830] font-semibold text-[#F2F4F6] ring-1 ring-white/[0.12]'
+                        : 'text-[#8B949E] hover:text-[#F2F4F6]'
                     }`}
                   >
                     {lbl}
@@ -2192,39 +2256,40 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
               </div>
             </div>
 
-            {/* Clean 3D / Map Layer Toggles (Keep Buses, Waste Trucks, Ambulances & Hospitals Decluttered!) */}
+            {/* Clean Monochrome 3D / Map Layer Toggles */}
             {props.layerVisibility && props.onToggleMapLayer && (
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-2">
+              <div className="rounded-[14px] border border-white/[0.08] bg-[#14181D] p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-white">
-                    <Layers className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#F2F4F6]">
+                    <Layers className="h-3.5 w-3.5 text-[#22C58B]" />
                     3D &amp; Map Layer Toggles
                   </span>
-                  <span className="text-[9px] text-slate-400">Anti-Clutter Control</span>
+                  <span className="text-[10px] text-[#8B949E]">Toggle overlays</span>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {(
                     [
-                      ['buses', 'Buses', 'bg-cyan-500/25 border-cyan-400/50 text-cyan-200'],
-                      ['ambulances', 'Ambulances', 'bg-rose-500/25 border-rose-400/50 text-rose-200'],
-                      ['busStops', 'Bus Stops', 'bg-sky-500/25 border-sky-400/50 text-sky-200'],
-                      ['hospitals', 'Hospitals', 'bg-red-500/25 border-red-400/50 text-red-200'],
-                      ['civicIssues', 'Civic Issues', 'bg-amber-500/25 border-amber-400/50 text-amber-200'],
+                      ['buses', 'Buses', 'bg-sky-400'],
+                      ['ambulances', '108 Fleet', 'bg-rose-400'],
+                      ['busStops', 'Stops', 'bg-emerald-400'],
+                      ['hospitals', 'Hospitals', 'bg-red-400'],
+                      ['civicIssues', 'Civic Issues', 'bg-amber-400'],
                     ] as Array<[keyof MapLayerVisibility, string, string]>
-                  ).map(([key, label, onCls]) => {
+                  ).map(([key, label, dotCls]) => {
                     const isOn = props.layerVisibility![key];
                     return (
                       <button
                         key={key}
                         type="button"
                         onClick={() => props.onToggleMapLayer?.(key)}
-                        className={`h-7 rounded-lg border px-1.5 text-[10px] font-bold transition-colors ${
+                        className={`inline-flex h-7 items-center gap-1.5 rounded-[8px] border px-2 text-[10.5px] font-medium transition-colors ${
                           isOn
-                            ? onCls
-                            : 'border-white/10 bg-slate-950/60 text-slate-500 line-through'
+                            ? 'border-white/[0.14] bg-[#1C2128] text-[#F2F4F6]'
+                            : 'border-white/[0.05] bg-black/30 text-[#67707B] line-through'
                         }`}
                       >
-                        {label}
+                        <span className={`h-1.5 w-1.5 rounded-full ${isOn ? dotCls : 'bg-[#4F5761]'}`} />
+                        <span>{label}</span>
                       </button>
                     );
                   })}
@@ -2233,49 +2298,51 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
             )}
 
             {/* Mode Compare Card */}
-            <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-2.5">
-              <div className="font-bold text-white">{t.hud.compareTrafficTitle}</div>
-              <div className="grid grid-cols-2 gap-1.5">
+            <div className="rounded-[14px] border border-white/[0.08] bg-[#14181D] p-3 space-y-2.5">
+              <div className="text-[11.5px] font-semibold text-[#F2F4F6]">{t.hud.compareTrafficTitle}</div>
+              <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-black/45 p-0.5 ring-1 ring-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => props.onChangeAiMode('normal')}
-                  className={`h-9 rounded-lg text-xs font-bold ${
+                  className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] text-[11px] font-medium ${
                     props.aiMode === 'normal'
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                      ? 'bg-[#25181B] font-semibold text-rose-200 ring-1 ring-rose-500/40'
+                      : 'text-[#8B949E] hover:text-[#F2F4F6]'
                   }`}
                 >
-                  {t.hud.normalCityRed}
+                  <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+                  <span>{t.hud.normalCityRed}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => props.onChangeAiMode('smart_ai')}
-                  className={`h-9 rounded-lg text-xs font-bold ${
+                  className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] text-[11px] font-medium ${
                     props.aiMode === 'smart_ai'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                      ? 'bg-[#22C58B] font-semibold text-[#06120D]'
+                      : 'text-[#8B949E] hover:text-[#F2F4F6]'
                   }`}
                 >
-                  {t.hud.smartCityAi}
+                  <Sparkles className="h-3 w-3" />
+                  <span>{t.hud.smartCityAi}</span>
                 </button>
               </div>
 
               <div className="grid grid-cols-3 gap-1.5 text-center">
-                <div className="rounded-lg bg-black/35 p-2">
-                  <div className="text-[9px] text-slate-400">{t.hud.jammedLabel}</div>
-                  <div className="hud-mono text-base font-extrabold text-rose-400">
+                <div className="rounded-[9px] border border-white/[0.05] bg-black/35 p-2">
+                  <div className="text-[9.5px] text-[#8B949E]">{t.hud.jammedLabel}</div>
+                  <div className="hud-mono mt-0.5 text-sm font-semibold text-rose-300">
                     {props.telemetry.queuedVehicles}
                   </div>
                 </div>
-                <div className="rounded-lg bg-black/35 p-2">
-                  <div className="text-[9px] text-slate-400">{t.hud.signalsLabel}</div>
-                  <div className="hud-mono text-base font-extrabold text-emerald-400">
+                <div className="rounded-[9px] border border-white/[0.05] bg-black/35 p-2">
+                  <div className="text-[9.5px] text-[#8B949E]">{t.hud.signalsLabel}</div>
+                  <div className="hud-mono mt-0.5 text-sm font-semibold text-[#22C58B]">
                     {props.telemetry.activeGreenWaves}/8
                   </div>
                 </div>
-                <div className="rounded-lg bg-black/35 p-2">
-                  <div className="text-[9px] text-slate-400">{t.hud.co2Label}</div>
-                  <div className="hud-mono text-base font-extrabold text-cyan-300">
+                <div className="rounded-[9px] border border-white/[0.05] bg-black/35 p-2">
+                  <div className="text-[9.5px] text-[#8B949E]">{t.hud.co2Label}</div>
+                  <div className="hud-mono mt-0.5 text-sm font-semibold text-[#E6E9EC]">
                     {props.telemetry.co2RateGramsPerMin}g
                   </div>
                 </div>
@@ -2283,14 +2350,16 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
             </div>
 
             {/* What-If Incident Stress Tests */}
-            <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-2">
-              <div className="font-bold text-white">{t.hud.stressTestTitle}</div>
-              <div className="grid grid-cols-3 gap-1.5">
+            <div className="rounded-[14px] border border-white/[0.08] bg-[#14181D] p-3 space-y-2">
+              <div className="text-[11.5px] font-semibold text-[#F2F4F6]">{t.hud.stressTestTitle}</div>
+              <div className="grid grid-cols-3 gap-1">
                 <button
                   type="button"
                   onClick={() => props.onChangeIncident('none')}
-                  className={`h-8 rounded-lg text-[11px] font-bold ${
-                    props.incidentId === 'none' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-slate-300'
+                  className={`h-8 rounded-[8px] border text-[11px] font-medium ${
+                    props.incidentId === 'none'
+                      ? 'border-[#22C58B]/45 bg-[#22C58B]/15 font-semibold text-[#22C58B]'
+                      : 'border-white/[0.06] bg-white/[0.03] text-[#9DA4AE] hover:text-[#F2F4F6]'
                   }`}
                 >
                   {t.hud.clearBtn}
@@ -2298,8 +2367,10 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                 <button
                   type="button"
                   onClick={() => props.onChangeIncident('monsoon_flood')}
-                  className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg text-[11px] font-bold ${
-                    props.incidentId === 'monsoon_flood' ? 'bg-rose-500 text-white' : 'bg-white/5 text-slate-300'
+                  className={`inline-flex h-8 items-center justify-center gap-1 rounded-[8px] border text-[11px] font-medium ${
+                    props.incidentId === 'monsoon_flood'
+                      ? 'border-rose-500/45 bg-rose-500/15 font-semibold text-rose-300'
+                      : 'border-white/[0.06] bg-white/[0.03] text-[#9DA4AE] hover:text-[#F2F4F6]'
                   }`}
                 >
                   <CloudRain className="h-3.5 w-3.5" /> {t.hud.floodBtn}
@@ -2307,8 +2378,10 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                 <button
                   type="button"
                   onClick={() => props.onChangeIncident('college_rush')}
-                  className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg text-[11px] font-bold ${
-                    props.incidentId === 'college_rush' ? 'bg-amber-400 text-slate-950' : 'bg-white/5 text-slate-300'
+                  className={`inline-flex h-8 items-center justify-center gap-1 rounded-[8px] border text-[11px] font-medium ${
+                    props.incidentId === 'college_rush'
+                      ? 'border-amber-400/45 bg-amber-500/15 font-semibold text-amber-300'
+                      : 'border-white/[0.06] bg-white/[0.03] text-[#9DA4AE] hover:text-[#F2F4F6]'
                   }`}
                 >
                   <Flame className="h-3.5 w-3.5" /> {t.hud.rushBtn}
@@ -2320,7 +2393,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                 <button
                   type="button"
                   onClick={props.onTogglePlay}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-white/10 px-3 font-bold text-white"
+                  className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-white/[0.09] bg-white/[0.05] px-2.5 text-[11px] font-medium text-[#F2F4F6] hover:bg-white/[0.1]"
                 >
                   {props.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                   {props.isPlaying ? t.busRadar.pause : t.busRadar.play}
@@ -2328,7 +2401,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                 <button
                   type="button"
                   onClick={props.onReplay}
-                  className="inline-flex h-8 items-center rounded-lg bg-white/10 px-2.5 text-white"
+                  className="inline-flex h-8 items-center rounded-[8px] border border-white/[0.09] bg-white/[0.05] px-2.5 text-[#F2F4F6] hover:bg-white/[0.1]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </button>
@@ -2442,7 +2515,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                 );
               })}
             </div>
-          </>
+          </div>
         )}
 
         {/* ==================== 4. CIVIC & 108 HUB (All Deep Features Cleanly Organized!) ==================== */}

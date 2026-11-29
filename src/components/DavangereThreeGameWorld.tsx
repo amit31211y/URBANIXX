@@ -413,9 +413,9 @@ function createBSCShowroomTexture(): THREE.CanvasTexture {
 }
 
 const SHARED_OUTLINE_MAT = new THREE.LineBasicMaterial({
-  color: 0x0f172a,
+  color: 0x1e293b,
   transparent: true,
-  opacity: 0.56,
+  opacity: 0.24,
 });
 
 /**
@@ -721,37 +721,45 @@ function createIndianFlagTexture(): THREE.CanvasTexture {
 
 function createLabelSprite(
   text: string,
-  bgColor: string,
+  _bgColor: string,
   borderColor: string,
-  textColor = '#FFFFFF',
+  textColor = '#F2F4F6',
   scaleX = 14,
   scaleY = 2.9
 ): THREE.Sprite {
+  void _bgColor;
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
-  canvas.height = 208;
+  canvas.height = 192;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(1.6, 1.53);
-  ctx.clearRect(0, 0, 640, 136);
+  ctx.scale(1.6, 1.45);
+  ctx.clearRect(0, 0, 640, 132);
 
-  ctx.fillStyle = bgColor;
+  // Unified matte obsidian GIS badge with refined category accent border & indicator dot
+  ctx.fillStyle = 'rgba(11, 14, 18, 0.88)';
   ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 6;
-  drawRoundedRect(ctx, 14, 16, 612, 104, 26);
+  ctx.lineWidth = 4;
+  drawRoundedRect(ctx, 16, 18, 608, 96, 48);
   ctx.fill();
   ctx.stroke();
 
+  // Crisp subtle accent status dot on left of pill
+  ctx.fillStyle = borderColor;
+  ctx.beginPath();
+  ctx.arc(54, 66, 12, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.fillStyle = textColor;
-  ctx.font = 'bold 38px system-ui, -apple-system, sans-serif';
+  ctx.font = '600 34px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 320, 68);
+  ctx.fillText(text, 332, 66);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(scaleX, scaleY, 1);
+  sprite.scale.set(scaleX * 0.84, scaleY * 0.82, 1);
   sprite.renderOrder = 25;
   return sprite;
 }
@@ -1638,8 +1646,8 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         scaleX = 12.5,
         scaleY = 2.3
       ) => {
-        const lbl = createLabelSprite(text, bgColor, borderColor, '#FFFFFF', scaleX * 0.78, scaleY * 0.78);
-        lbl.position.set(pos.x, Math.max(6.2, yHeight * 0.56), pos.z);
+        const lbl = createLabelSprite(text, bgColor, borderColor, '#F2F4F6', scaleX * 0.68, scaleY * 0.68);
+        lbl.position.set(pos.x, Math.max(5.8, yHeight * 0.54), pos.z);
         lbl.userData.landmarkId = landmarkId;
         scene.add(lbl);
       };
@@ -2923,17 +2931,17 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const AUTO_COUNT = 14;
       const MOTO_COUNT = 10;
       const carInstMesh = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.92, 0.56, 2.05),
+        new THREE.BoxGeometry(1.08, 0.72, 2.35),
         new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.3 }),
         CAR_COUNT
       );
       const autoInstMesh = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.76, 0.68, 1.38),
+        new THREE.BoxGeometry(0.92, 0.86, 1.62),
         new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45, metalness: 0.12 }),
         AUTO_COUNT
       );
       const motoInstMesh = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.38, 0.58, 1.02),
+        new THREE.BoxGeometry(0.48, 0.72, 1.24),
         new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.35 }),
         MOTO_COUNT
       );
@@ -3986,9 +3994,9 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         />
       )}
 
-      {/* Sleek Monochrome Studio 360° Rotate & Smooth Zoom Controls (Bottom-Right Corner) */}
+      {/* Sleek Monochrome Studio 360° Rotate & Smooth Zoom Controls (Cleanly above GIS Cartography Bar!) */}
       {!webglError && (
-        <div className="studio-pill fixed right-4 bottom-20 z-20 flex flex-col gap-1 rounded-[16px] p-1.5 text-[#F2F4F6]">
+        <div className="studio-pill fixed right-3 bottom-32 z-20 flex flex-col gap-1 rounded-[15px] p-1.5 text-[#F2F4F6] sm:bottom-36">
           <button
             type="button"
             onClick={() => camApiRef.current?.zoom(0.75)}

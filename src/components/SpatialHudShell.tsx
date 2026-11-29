@@ -16,7 +16,6 @@ import {
   Play,
   Presentation,
   Satellite,
-  Search,
   Siren,
   Sparkles,
   X,
@@ -1055,26 +1054,13 @@ export function SpatialHudShell({
         </button>
       )}
 
-      {/* UNIFIED STUDIO TOP-RIGHT TOOLBAR — Calm, Monochrome Precision + Single Jade Accent */}
-      <div className="studio-pill fixed right-3 top-3 z-30 flex flex-wrap items-center gap-1.5 rounded-[15px] p-1.5">
-        <button
-          type="button"
-          onClick={() => setSpotlightOpen(true)}
-          title="Open Quick Jump Command Palette (Ctrl+K)"
-          className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-white/[0.07] bg-white/[0.03] px-2.5 text-[11px] font-medium text-[#9DA4AE] hover:bg-white/[0.08] hover:text-[#F2F4F6]"
-        >
-          <Search className="h-3.5 w-3.5 text-[#67707B]" />
-          <span className="hidden lg:inline">Search</span>
-          <kbd className="hud-mono hidden rounded bg-white/[0.06] px-1 text-[9px] text-[#9DA4AE] xl:inline">
-            ⌘K
-          </kbd>
-        </button>
-
+      {/* UNIFIED STUDIO TOP-RIGHT TOOLBAR — Compact, Zero-Overlap Precision + 1-Click Repair Memory Demo */}
+      <div className="studio-pill fixed right-3 top-3 z-30 flex flex-wrap items-center gap-1 rounded-[14px] p-1">
         <div className="flex items-center rounded-[10px] bg-black/45 p-0.5 ring-1 ring-white/[0.05]">
           <button
             type="button"
             onClick={() => setAiMode('normal')}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2.5 text-[11px] font-medium ${
+            className={`inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[11px] font-medium ${
               aiMode === 'normal'
                 ? 'bg-[#1D2228] text-[#F2F4F6] ring-1 ring-white/[0.08]'
                 : 'text-[#8B949E] hover:text-[#F2F4F6]'
@@ -1090,7 +1076,7 @@ export function SpatialHudShell({
           <button
             type="button"
             onClick={() => setAiMode('smart_ai')}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2.5 text-[11px] font-medium ${
+            className={`inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[11px] font-medium ${
               aiMode === 'smart_ai'
                 ? 'bg-[#22C58B] font-semibold text-[#06120D]'
                 : 'text-[#8B949E] hover:text-[#F2F4F6]'
@@ -1113,7 +1099,7 @@ export function SpatialHudShell({
               key={m}
               type="button"
               onClick={() => setVisualMode(m)}
-              className={`inline-flex h-7 items-center gap-1 rounded-[8px] px-2.5 text-[11px] font-medium ${
+              className={`inline-flex h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium ${
                 visualMode === m
                   ? 'bg-[#F2F4F6] font-semibold text-[#090A0B]'
                   : 'text-[#8B949E] hover:text-[#F2F4F6]'
@@ -1131,7 +1117,7 @@ export function SpatialHudShell({
               key={loc.code}
               type="button"
               onClick={() => setLocale(loc.code)}
-              className={`h-7 rounded-[8px] px-2 text-[11px] font-medium ${
+              className={`h-7 rounded-[8px] px-1.5 text-[11px] font-medium ${
                 locale === loc.code
                   ? 'bg-[#1D2228] font-semibold text-[#F2F4F6]'
                   : 'text-[#8B949E] hover:text-[#F2F4F6]'
@@ -1144,12 +1130,27 @@ export function SpatialHudShell({
 
         <button
           type="button"
+          onClick={() => {
+            setActiveTab('civic');
+            setCivicSubTab('cityPulse');
+            setDrawerOpen(true);
+            flyTo([75.9144, 14.4552], 16.5, 58, -16);
+          }}
+          title="Open Repair Memory Intelligence & 11-Step Judge Demo"
+          className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-[#22C58B]/40 bg-[#22C58B]/15 px-2 text-[11px] font-semibold text-[#22C58B] hover:bg-[#22C58B]/25"
+        >
+          <Sparkles className="h-3 w-3" />
+          <span>Repair AI</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => handlePreviewStreetCoord(activeSpot.coord, activeSpot.label)}
           title="Open 360° Google Street View for current Davangere spot"
-          className="inline-flex h-8 items-center gap-1 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-2.5 text-[11px] font-medium text-[#E6E9EC] hover:bg-white/[0.1]"
+          className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-white/[0.08] bg-white/[0.04] px-2 text-[11px] font-medium text-[#E6E9EC] hover:bg-white/[0.1]"
         >
           <Globe className="h-3.5 w-3.5 text-[#22C58B]" />
-          <span className="hidden md:inline">360°</span>
+          <span className="hidden xl:inline">360°</span>
         </button>
 
         <button
@@ -1161,10 +1162,10 @@ export function SpatialHudShell({
             setCinemaOpen(true);
           }}
           title="Replay 3D Orbital Studio Intro"
-          className="inline-flex h-8 items-center gap-1 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-2.5 text-[11px] font-medium text-[#E6E9EC] hover:bg-white/[0.1]"
+          className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-white/[0.08] bg-white/[0.04] px-2 text-[11px] font-medium text-[#E6E9EC] hover:bg-white/[0.1]"
         >
           <Play className="h-3 w-3 text-[#22C58B]" />
-          <span className="hidden lg:inline">Intro</span>
+          <span className="hidden xl:inline">Intro</span>
         </button>
 
         <button
@@ -1174,14 +1175,14 @@ export function SpatialHudShell({
             setTourOpen(next);
             if (next) applyTourStep(0);
           }}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[11px] font-medium ${
+          className={`inline-flex h-7 items-center gap-1 rounded-[9px] px-2 text-[11px] font-medium ${
             tourOpen
               ? 'bg-[#22C58B] font-semibold text-[#06120D]'
               : 'border border-white/[0.08] bg-white/[0.04] text-[#E6E9EC] hover:bg-white/[0.1]'
           }`}
         >
           <Presentation className="h-3.5 w-3.5" />
-          <span>{t.hud.tourBtn}</span>
+          <span className="hidden md:inline">{t.hud.tourBtn}</span>
         </button>
       </div>
 
