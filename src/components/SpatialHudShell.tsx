@@ -1287,6 +1287,7 @@ export function SpatialHudShell({
         onReportUpdated={(r) =>
           setReports((prev) => prev.map((item) => (item.id === r.id ? r : item)))
         }
+        onReplaceReports={setReports}
         lostFoundItems={lostFoundItems}
         onLostFoundCreated={(item, authorityNotice) => {
           setLostFoundItems((prev) => [item, ...prev]);

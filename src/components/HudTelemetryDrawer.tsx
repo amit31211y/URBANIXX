@@ -100,6 +100,7 @@ import type { RouteResult, RoutingMode } from '@/domain/routing';
 import type { LiveSimTelemetry } from '@/domain/trafficSimulator';
 import type { TransitItinerary } from '@/domain/transitPlanner';
 import { BescomUtilityPanel } from './BescomUtilityPanel';
+import { RepairMemoryPanel } from './RepairMemoryPanel';
 import { SearchableStopSelect } from './SearchableStopSelect';
 import { WasteRadarPanel } from './WasteRadarPanel';
 import type {
@@ -202,6 +203,7 @@ interface HudTelemetryDrawerProps {
   onSelectReport: (r: CivicReport) => void;
   onReportCreated: (r: CivicReport) => void;
   onReportUpdated: (r: CivicReport) => void;
+  onReplaceReports?: (nextReports: CivicReport[]) => void;
   lostFoundItems: LostFoundItem[];
   onLostFoundCreated: (item: LostFoundItem, authorityNotice?: CivicReport | null) => void;
   // GPS & Landmarks
@@ -3026,6 +3028,23 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
 
             {props.civicSubTab === 'cityPulse' && (
               <div className="space-y-3">
+                {/* STAGE 8: REPAIR MEMORY SPATIAL-TEMPORAL INTELLIGENCE + 11-STEP JUDGE DEMO */}
+                <RepairMemoryPanel
+                  reports={props.reports}
+                  selectedReportId={props.selectedReportId}
+                  compact
+                  onReportsChange={(next) => {
+                    if (props.onReplaceReports) {
+                      props.onReplaceReports(next);
+                    }
+                  }}
+                  onSelectReport={(repId) => {
+                    const found = props.reports.find((r) => r.id === repId);
+                    if (found) props.onSelectReport(found);
+                  }}
+                  onFocusCoordinate={(coord) => props.onFlyTo(coord, 16.5, 58, -16)}
+                />
+
                 {/* LIVE CAG-GROUNDED CITYPULSE OUTCOME MEASUREMENT ENGINE (CAG Report No. 11 of 2025!) */}
                 <div className="rounded-xl border border-cyan-400/45 bg-gradient-to-br from-cyan-950/55 to-slate-950 p-3 space-y-2">
                   <div className="flex items-center justify-between gap-1.5">

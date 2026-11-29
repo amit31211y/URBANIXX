@@ -35,6 +35,8 @@ import { projectToWorld } from './DavangereThreeGameWorld';
 import { HudTelemetryDrawer, type CivicSubTab, type SimpleTab } from './HudTelemetryDrawer';
 import { SpatialHudShell } from './SpatialHudShell';
 import { DavangereFlagshipSite } from './DavangereFlagshipSite';
+import { GisCartographyOverlay } from './GisCartographyOverlay';
+import { RepairMemoryPanel } from './RepairMemoryPanel';
 import { StudioCinemaHero } from './StudioCinemaHero';
 import { LocaleProvider } from '@/i18n/LocaleContext';
 
@@ -449,6 +451,32 @@ describe('DAVANGERE ONE Client & 3D Scene Runtime Smoke Tests', () => {
     expect(cinemaHtml).toContain('href="/citypulse"');
     expect(cinemaHtml).toContain('href="/ambulance"');
     expect(cinemaHtml).toContain('href="/pitch"');
+
+    // Verify Stage 6 GIS Cartographic Overlay renders WGS84 readout, scale bar, and North compass
+    const gisHtml = renderToString(
+      <GisCartographyOverlay
+        coordinate={[75.91957, 14.46798]}
+        bearingDeg={18}
+        altitudeMeters={420}
+        modeLabel="3D Twin"
+        fps={60}
+      />
+    );
+    expect(gisHtml).toContain('14.46798° N, 75.91957° E');
+    expect(gisHtml).toContain('EPSG:3857');
+    expect(gisHtml).toContain('N 018°');
+
+    // Verify Stage 8 Repair Memory Intelligence + 11-Step Judge Demo Panel renders cleanly
+    const repairMemHtml = renderToString(
+      <RepairMemoryPanel
+        reports={SEED_DEMO_REPORTS}
+        onReportsChange={() => {}}
+      />
+    );
+    expect(repairMemHtml).toContain('Repair Memory Intelligence');
+    expect(repairMemHtml).toContain('Judge Demo (11 Steps)');
+    expect(repairMemHtml).toContain('Explainable Scoring Factors');
+    expect(repairMemHtml).toContain('SIMULATED DEMO');
 
     // Verify the new Editorial Architectural Flagship Site (/) with live 3D Diorama renders cleanly
     const flagshipSiteHtml = renderToString(

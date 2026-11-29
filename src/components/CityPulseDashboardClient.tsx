@@ -36,6 +36,7 @@ import {
   type GeoInspectionTarget,
 } from './GeoSatelliteStreetModal';
 import { PortalSatelliteMap, type PortalMapMarker } from './PortalSatelliteMap';
+import { RepairMemoryPanel } from './RepairMemoryPanel';
 
 interface CityPulseDashboardClientProps {
   initialReports: CivicReport[];
@@ -325,6 +326,15 @@ export function CityPulseDashboardClient(props: CityPulseDashboardClientProps) {
             ✓ {toast}
           </div>
         )}
+
+        {/* STAGE 8 FLAGSHIP: REPAIR MEMORY INFRASTRUCTURE INTELLIGENCE & 11-STEP JUDGE DEMO */}
+        <section aria-label="Repair Memory Infrastructure Intelligence">
+          <RepairMemoryPanel
+            reports={reports}
+            onReportsChange={setReports}
+            onFocusCoordinate={(coord) => setMapFocus({ coord, zoom: 16.5, seq: Date.now() })}
+          />
+        </section>
 
         {/* 4 STUDIO OBSIDIAN KPI CARDS (Clean Swiss Precision, Zero Neon Rainbow Gradients!) */}
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

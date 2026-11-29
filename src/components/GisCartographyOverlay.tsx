@@ -135,7 +135,7 @@ export function GisCartographyOverlay({
             <Compass className="h-3.5 w-3.5 text-[#22C58B]" />
           </span>
           <span className="hud-mono text-[10.5px] font-semibold">
-            N {String(roundedBearing).padStart(3, '0')}°
+            {`N ${String(roundedBearing).padStart(3, '0')}°`}
           </span>
         </button>
 

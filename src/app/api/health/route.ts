@@ -3,6 +3,7 @@ import { DAVANGERE_AREAS_ATLAS } from '@/data/davangereAtlas';
 import { BUS_ROUTES, BUS_STOP_PASSPORTS, DAVANGERE_LANDMARKS, DEMO_AMBULANCE_FLEET } from '@/data/davangereGeo';
 import { listReports } from '@/lib/communityStore';
 import { listLostFound } from '@/lib/lostFoundStore';
+import { listRepairHistory } from '@/lib/repairMemoryStore';
 import { listUtilityNotices } from '@/lib/utilityOutageStore';
 import { getWasteRuntimeState } from '@/lib/wasteStore';
 
@@ -14,11 +15,12 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET() {
   const startedAt = Date.now();
-  const [reports, lostFound, wasteState, utilities] = await Promise.all([
+  const [reports, lostFound, wasteState, utilities, repairMemory] = await Promise.all([
     listReports(),
     listLostFound(),
     getWasteRuntimeState(),
     listUtilityNotices(),
+    listRepairHistory(),
   ]);
 
   const elapsedMs = Math.max(1, Date.now() - startedAt);
@@ -51,6 +53,7 @@ export async function GET() {
         wasteMissedTickets: wasteState.missedTickets.length,
         activeGvpHotspots: activeGvps,
         activeUtilityOutages: activeOutages,
+        repairMemoryRecords: repairMemory.length,
       },
     },
     { status: 200 }
