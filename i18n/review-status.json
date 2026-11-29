@@ -1,0 +1,19 @@
+{
+  "policy": "Only a native Kannada or Hindi speaker on the team may change a status from needs-review to approved.",
+  "locales": {
+    "en": {
+      "status": "source-default",
+      "updatedAt": "2026-11-27"
+    },
+    "kn": {
+      "status": "needs-review",
+      "updatedAt": "2026-11-27",
+      "note": "Draft Kannada UI strings covering all sections; requires native speaker review before production release."
+    },
+    "hi": {
+      "status": "needs-review",
+      "updatedAt": "2026-11-27",
+      "note": "Draft Hindi UI strings covering all sections; requires native speaker review before production release."
+    }
+  }
+}

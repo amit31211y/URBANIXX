@@ -1,0 +1,21 @@
+{
+  "vehicleBreakdowns": {},
+  "workerConfirmations": {
+    "st-vidya-4th": {
+      "confirmedIso": "2026-11-29T10:41:57.270Z",
+      "confirmedByRole": "DCC SWM Sanitary Supervisor (Demo)"
+    },
+    "st-pj-avk": {
+      "confirmedIso": "2026-11-29T10:47:24.374Z",
+      "confirmedByRole": "DCC SWM Sanitary Supervisor (Demo)"
+    }
+  },
+  "householdConfirmations": {
+    "st-vidya-4th": {
+      "confirmedIso": "2026-11-29T10:41:58.745Z"
+    },
+    "st-pj-avk": {
+      "confirmedIso": "2026-11-29T10:47:23.911Z"
+    }
+  }
+}

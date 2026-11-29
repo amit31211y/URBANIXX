@@ -1,0 +1,87 @@
+[
+  {
+    "id": "gvp-mandipet-drain",
+    "name": "Mandipet Grain Market Culvert Corner",
+    "wardNumber": 6,
+    "wardName": "Ward 6 · Mandipet Old Town",
+    "coordinate": [
+      75.9189,
+      14.4712
+    ],
+    "drainageBlockRisk": "high",
+    "recurrenceCount": 7,
+    "status": "active_hotspot",
+    "segregationGapNote": "Mixed organic market waste & plastic sacks clogging roadside stormwater grate.",
+    "lastReportedIso": "2026-11-28T03:40:00Z",
+    "lastClearedIso": "2026-11-25T05:10:00Z",
+    "isDemo": true
+  },
+  {
+    "id": "gvp-ashoka-ugd",
+    "name": "Ashoka Road Railway Underpass Drain Edge",
+    "wardNumber": 14,
+    "wardName": "Ward 14 · PJ Extension",
+    "coordinate": [
+      75.9225,
+      14.4655
+    ],
+    "drainageBlockRisk": "high",
+    "recurrenceCount": 6,
+    "status": "active_hotspot",
+    "segregationGapNote": "Overnight commercial dry-plastic dumping directly above monsoon underpass drain.",
+    "lastReportedIso": "2026-11-29T10:47:19.496Z",
+    "lastClearedIso": "2026-11-29T10:47:19.210Z",
+    "isDemo": true
+  },
+  {
+    "id": "gvp-hadadi-stand",
+    "name": "Hadadi Road Auto Stand Backlane",
+    "wardNumber": 22,
+    "wardName": "Ward 22 · Hadadi Road",
+    "coordinate": [
+      75.9265,
+      14.4512
+    ],
+    "drainageBlockRisk": "medium",
+    "recurrenceCount": 5,
+    "status": "active_hotspot",
+    "segregationGapNote": "Unsegregated takeaway packaging; needs dry-waste DWCC awareness drive.",
+    "lastReportedIso": "2026-11-29T10:47:18.321Z",
+    "lastClearedIso": "2026-11-29T10:47:17.236Z",
+    "isDemo": true
+  },
+  {
+    "id": "gvp-vidya-cross",
+    "name": "Vidyanagara 4th Cross Hostel Lane",
+    "wardNumber": 29,
+    "wardName": "Ward 29 · Vidyanagara",
+    "coordinate": [
+      75.9142,
+      14.4408
+    ],
+    "drainageBlockRisk": "low",
+    "recurrenceCount": 3,
+    "status": "cleared_verified",
+    "segregationGapNote": "Cleared by KA-17-G-5501 crew; wet/dry twin bins placed by PG association.",
+    "lastReportedIso": "2026-11-29T10:41:52.232Z",
+    "lastClearedIso": "2026-11-29T10:41:53.320Z",
+    "isDemo": true
+  },
+  {
+    "id": "gvp-kb-tank",
+    "name": "KB Extension Near Overhead Tank Corner",
+    "wardNumber": 18,
+    "wardName": "Ward 18 · MCC / KB Extension",
+    "coordinate": [
+      75.9128,
+      14.4544
+    ],
+    "drainageBlockRisk": "medium",
+    "recurrenceCount": 3,
+    "status": "active_hotspot",
+    "segregationGapNote": "Garden clippings mixed with household dry waste beside footpath shoulder.",
+    "lastReportedIso": "2026-11-27T14:15:00Z",
+    "lastClearedIso": "2026-11-23T06:20:00Z",
+    "isDemo": true
+  }
+]

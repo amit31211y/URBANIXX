@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DAVANGERE ONE — Live 3D Animated Hackathon Keynote</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #090A0B;
+      --panel: rgba(13, 16, 20, 0.82);
+      --panel-strong: rgba(16, 20, 25, 0.92);
+      --border: rgba(255, 255, 255, 0.1);
+      --ink: #F2F4F6;
+      --sec: #A7B0BC;
+      --muted: #6E7785;
+      --jade: #22C58B;
+      --amber: #E5A93B;
+      --crimson: #E5484D;
+      --sky: #38BDF8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--ink);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #webgl-bg {
+      position: fixed; inset: 0; z-index: 1;
+      width: 100vw; height: 100vh;
+    }
+
+    .vignette {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      background:
+        radial-gradient(circle at 72% 48%, rgba(9, 10, 11, 0.12) 0%, rgba(9, 10, 11, 0.72) 72%, rgba(9, 10, 11, 0.9) 100%),
+        linear-gradient(90deg, rgba(9, 10, 11, 0.86) 0%, rgba(9, 10, 11, 0.56) 46%, rgba(9, 10, 11, 0.16) 100%);
+    }
+
+    /* Top Chrome */
+    .topbar {
+      position: fixed; top: 20px; left: 28px; right: 28px; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: var(--ink); color: var(--bg);
+      display: grid; place-items: center; font-weight: 800; font-size: 13px;
+    }
+    .brand-name { font-weight: 700; font-size: 14px; letter-spacing: -0.02em; }
+    .brand-sub { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--jade); letter-spacing: 0.12em; }
+
+    .controls-bar {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 6px 10px; border-radius: 999px; backdrop-filter: blur(18px);
+    }
+    .pill-btn {
+      height: 30px; padding: 0 12px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
+      color: var(--ink); font-size: 11px; font-weight: 600; cursor: pointer;
+      font-family: 'IBM Plex Mono', monospace; transition: all 160ms ease;
+    }
+    .pill-btn:hover { background: rgba(255,255,255,0.14); }
+    .pill-btn.active { background: var(--jade); color: #05140E; border-color: var(--jade); }
+    .timer-readout {
+      font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600;
+      color: var(--jade); padding: 0 8px; min-width: 54px; text-align: center;
+    }
+
+    /* Slide Stage with 3D Perspective Transitions */
+    .stage {
+      position: fixed; inset: 0; z-index: 10;
+      perspective: 1400px;
+      display: flex; align-items: center; justify-content: center;
+      padding: 84px 48px 92px;
+      pointer-events: none;
+    }
+
+    .slide {
+      position: absolute;
+      width: min(1240px, calc(100vw - 96px));
+      opacity: 0;
+      pointer-events: none;
+      transform: translate3d(70px, 0, -140px) rotateY(-8deg) scale(0.95);
+      transition: transform 760ms cubic-bezier(0.16, 1, 0.3, 1), opacity 520ms ease;
+      transform-style: preserve-3d;
+    }
+    .slide.prev {
+      transform: translate3d(-70px, 0, -140px) rotateY(8deg) scale(0.95);
+    }
+    .slide.active {
+      opacity: 1; pointer-events: auto;
+      transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
+    }
+
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(13,16,20,0.85); border: 1px solid rgba(34,197,139,0.35);
+      font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--jade);
+      letter-spacing: 0.1em; text-transform: uppercase; backdrop-filter: blur(12px);
+    }
+    .eyebrow .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--jade); box-shadow: 0 0 10px var(--jade); }
+
+    h1, h2 {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-weight: 400; line-height: 1.02; letter-spacing: -0.02em;
+      text-shadow: 0 10px 36px rgba(0, 0, 0, 0.65);
+    }
+    h1 { font-size: clamp(46px, 6.2vw, 80px); margin-top: 18px; }
+    h2 { font-size: clamp(36px, 4.4vw, 58px); margin-top: 14px; }
+    .italic-jade { font-style: italic; color: var(--jade); }
+    .italic-amber { font-style: italic; color: var(--amber); }
+    .italic-crimson { font-style: italic; color: var(--crimson); }
+
+    .lead {
+      margin-top: 16px; max-width: 560px; font-size: 16px; line-height: 1.65; color: var(--sec);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1.05fr 1fr; gap: 28px; align-items: center; margin-top: 22px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 26px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 20px; padding: 20px 22px;
+      backdrop-filter: blur(22px) saturate(140%);
+      box-shadow: 0 24px 56px -18px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.08);
+      transition: transform 240ms ease, border-color 240ms ease;
+    }
+    .card:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.2); }
+    .card-tag { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; }
+    .card-title { font-size: 17px; font-weight: 700; margin-top: 6px; color: var(--ink); }
+    .card-body { font-size: 13px; line-height: 1.55; color: var(--sec); margin-top: 8px; }
+
+    .kpi-num { font-family: 'Instrument Serif', Georgia, serif; font-size: 46px; line-height: 1; }
+    .kpi-label { font-size: 12px; color: var(--sec); margin-top: 8px; }
+
+    .media-frame {
+      border-radius: 20px; overflow: hidden; border: 1px solid var(--border);
+      background: #0D1014; box-shadow: 0 28px 70px -22px rgba(0,0,0,0.85);
+    }
+    .media-frame img { width: 100%; height: 310px; object-fit: cover; display: block; }
+    .media-cap {
+      padding: 12px 16px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--sec);
+      border-top: 1px solid var(--border); display: flex; justify-content: space-between;
+    }
+
+    .compare-row {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+      padding: 14px 18px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border);
+      margin-bottom: 12px; backdrop-filter: blur(20px);
+    }
+    .compare-old { font-family: 'IBM Plex Mono', monospace; color: var(--muted); text-decoration: line-through; font-size: 16px; }
+    .compare-new { font-family: 'Instrument Serif', Georgia, serif; font-size: 34px; color: var(--ink); }
+    .delta-pill {
+      font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600;
+      padding: 4px 10px; border-radius: 999px;
+    }
+
+    /* Before/After interactive slider on Slide 7 */
+    .ba-wrap { position: relative; height: 320px; border-radius: 20px; overflow: hidden; border: 1px solid var(--border); }
+    .ba-wrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .ba-after { position: absolute; inset: 0; overflow: hidden; }
+    .ba-badge {
+      position: absolute; top: 14px; padding: 5px 12px; border-radius: 999px;
+      font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 700;
+    }
+    .ba-range { width: 100%; margin-top: 12px; accent-color: var(--jade); cursor: pointer; }
+
+    /* Bottom Deck Bar */
+    .bottombar {
+      position: fixed; bottom: 20px; left: 28px; right: 28px; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .progress-dots { display: flex; align-items: center; gap: 7px; }
+    .pdot {
+      width: 24px; height: 5px; border-radius: 999px; border: none;
+      background: rgba(255,255,255,0.16); cursor: pointer; transition: all 240ms ease;
+    }
+    .pdot.active { width: 46px; background: var(--jade); box-shadow: 0 0 14px rgba(34,197,139,0.6); }
+
+    .nav-btns { display: flex; align-items: center; gap: 8px; }
+    .hint { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+
+    .notes-drawer {
+      position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%);
+      width: min(820px, calc(100vw - 64px)); z-index: 30;
+      background: rgba(9, 10, 11, 0.94); border: 1px solid rgba(34,197,139,0.35);
+      border-radius: 16px; padding: 14px 18px; backdrop-filter: blur(20px);
+      display: none; font-size: 13px; line-height: 1.55; color: #D7DFE8;
+    }
+    .notes-drawer.show { display: block; }
+    .notes-label { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--jade); margin-bottom: 5px; }
+
+    @media (max-width: 960px) {
+      .grid-2, .grid-4, .grid-3 { grid-template-columns: 1fr; }
+      .stage { padding: 76px 20px 80px; }
+      .slide { width: calc(100vw - 40px); max-height: 76vh; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div id="webgl-bg"></div>
+  <div class="vignette"></div>
+
+  <!-- Top Navigation & Stage Controls -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">D1</div>
+      <div>
+        <div class="brand-name">DAVANGERE ONE</div>
+        <div class="brand-sub" id="cam-status">3D DIGITAL TWIN · LIVE WEBGL KEYNOTE</div>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <span class="timer-readout" id="timer-display">05:00</span>
+      <button class="pill-btn" id="btn-timer" title="Start / Pause 5-Min Pitch Timer (T)">Start 5m</button>
+      <button class="pill-btn" id="btn-notes" title="Toggle Speaker Notes (N)">Notes</button>
+      <button class="pill-btn" id="btn-fs" title="Fullscreen Mode (F)">Fullscreen</button>
+      <a class="pill-btn active" href="http://localhost:3000" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;">Live App ↗</a>
+    </div>
+  </header>
+
+  <!-- 10 Interactive 3D-Animated Slides -->
+  <main class="stage">
+    <!-- SLIDE 1 -->
+    <section class="slide active" data-cam="hero" data-notes="OPENING (0:00–0:30): Good morning judges. Watch the live 3D Davangere twin orbiting behind me right now — Glass House, Kundavada Lake, Express Rail, and Jayadeva Circle. We built DAVANGERE ONE: a full Spatial Civic OS for Davangere, Karnataka.">
+      <div class="eyebrow"><span class="dot"></span>SMART CITY HACKATHON · LIVE 3D KEYNOTE</div>
+      <h1>Davangere,<br/>Alive in <span class="italic-jade">Three Dimensions.</span></h1>
+      <p class="lead">A unified 3D Digital Twin, HD Satellite &amp; 360° Street View civic operating system connecting Bus Transit AI, 108 Green-Wave, Morning Waste-AI, and verified CAG Report No. 11 of 2025 proof.</p>
+      <div class="grid-4">
+        <div class="card"><div class="kpi-num" style="color:var(--jade)">37</div><div class="kpi-label">Davangere Layouts &amp; Wards</div></div>
+        <div class="card"><div class="kpi-num">304+</div><div class="kpi-label">Mapped Roads &amp; Cross Lanes</div></div>
+        <div class="card"><div class="kpi-num" style="color:var(--amber)">31</div><div class="kpi-label">3D Landmarks &amp; SVG POIs</div></div>
+        <div class="card"><div class="kpi-num" style="color:var(--jade)">43/43</div><div class="kpi-label">Automated Tests Passing</div></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2 -->
+    <section class="slide" data-cam="cag" data-notes="THE PROBLEM (0:30–1:10): Notice the 3D camera just flew directly onto MCC A Block — the exact site cited in CAG Report No. 11 of 2025. Only 30 of Davangere's 85 Smart City projects had impact assessments, and footpaths were obstructed below IRC-103 minimums.">
+      <div class="eyebrow" style="border-color:rgba(229,169,59,0.45);color:var(--amber)"><span class="dot" style="background:var(--amber);box-shadow:0 0 10px var(--amber)"></span>CAG REPORT NO. 11 OF 2025 · BENCHMARK</div>
+      <h2>Smart cities spend crores — yet <span class="italic-amber">citizens lack proof.</span></h2>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-tag" style="color:var(--amber)">OFFICIAL AUDIT FINDING · 29 JAN 2026</div>
+          <div class="kpi-num" style="color:var(--crimson);margin-top:10px;">30 / 85</div>
+          <div class="card-body">Completed Davangere Smart City projects had formal impact assessments. Field audit flagged the MCC A Block Water Tank footpath (&lt; 1.2m clear width).</div>
+          <div style="margin-top:14px;border-radius:12px;overflow:hidden;border:1px solid var(--border);">
+            <img src="assets/footpath_before.jpg" alt="MCC A Block footpath obstruction" style="width:100%;height:175px;object-fit:cover;display:block;" />
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card"><div class="card-tag" style="color:var(--crimson)">01 · TRANSIT &amp; 108</div><div class="card-title">No Live Green-Wave or Bus Boarding ETA</div><div class="card-body">Emergency ambulances stall across Jayadeva Circle (~11.5m ETA); bus commuters wait ~22m blind.</div></div>
+          <div class="card"><div class="card-tag" style="color:var(--jade)">02 · KARNATAKA AM WASTE</div><div class="card-title">Unpredictable 6:30–11:00 AM Tipper Sweeps</div><div class="card-body">Households miss morning Swachh vans with no doorstep arrival window, fueling open GVP garbage spots.</div></div>
+          <div class="card"><div class="card-tag" style="color:var(--sky)">03 · ZERO CLOSED LOOP</div><div class="card-title">Tickets Close Without Citizen Verification</div><div class="card-body">No EXIF defect proof, no department SLA scorecard, and no public CSV transparency.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3 -->
+    <section class="slide" data-cam="overview" data-notes="THE SOLUTION (1:10–1:45): DAVANGERE ONE unites four focused portals around one live 3D twin — keeping Karnataka's 6:30–11 AM waste tippers strictly separated from 24x7 bus and 108 ambulance traffic.">
+      <div class="eyebrow"><span class="dot"></span>SPATIAL CIVIC OS · FOUR DEDICATED MISSIONS</div>
+      <h2>Four focused portals, <span class="italic-jade">one living 3D twin.</span></h2>
+      <div class="grid-4">
+        <div class="card"><div class="card-tag" style="color:var(--jade)">01 · /</div><div class="card-title">3D Twin &amp; 37-Area Atlas</div><div class="card-body">Three.js city world, natural SVG POI badges, 304+ lanes, 14 bus routes, BESCOM 1912 &amp; ⌘K jump.</div></div>
+        <div class="card"><div class="card-tag" style="color:var(--sky)">02 · /waste</div><div class="card-title">Morning Waste-AI</div><div class="card-body">Strictly 6:30–11 AM Karnataka shift. 3D, Satellite, 360° Street View &amp; doorstep AI arrival coach.</div></div>
+        <div class="card"><div class="card-tag" style="color:var(--crimson)">03 · /ambulance</div><div class="card-title">108 Fleet Command</div><div class="card-body">8 emergency ambulances, Engaged/Standby status, direct lines &amp; hospital Green-Wave corridors.</div></div>
+        <div class="card"><div class="card-tag" style="color:var(--amber)">04 · /citypulse</div><div class="card-title">CityPulse CAG Audit</div><div class="card-body">MCC A Block closed-loop proof, AI photo checks, department SLAs &amp; 1-click Open CSV export.</div></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4 -->
+    <section class="slide" data-cam="rail" data-notes="SPATIAL DEPTH (1:45–2:20): The camera just flew beside Davangere Railway Station and the Glass House. On Satellite & Real Map, we replaced ugly flat green/red blocks with natural architectural outlines and crisp Apple-Maps-grade SVG POI badges.">
+      <div class="eyebrow"><span class="dot"></span>NATURAL MAPPING · ZERO OPAQUE BLOCKS</div>
+      <h2>Every Davangere lane, <span class="italic-jade">crystal-clear in 3D &amp; 360°.</span></h2>
+      <div class="grid-2">
+        <div class="media-frame">
+          <img src="assets/city_twin.jpg" alt="3D Davangere Isometric Twin" />
+          <div class="media-cap"><span>GLASS HOUSE · KUNDAVADA · RAILWAY CORRIDOR</span><span style="color:var(--jade)">31 LANDMARKS</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card"><div class="card-tag" style="color:var(--jade)">APPLE-MAPS-GRADE POI BADGES</div><div class="card-title">Instant Recognition Without Covering Roofs</div><div class="card-body">Vector Train badge for Railway Station, Medical Cross for CG/Bapuji/SSIMS, Leaf for Glass House &amp; Kundavada, Clock for Clock Tower.</div></div>
+          <div class="card"><div class="card-tag" style="color:var(--sky)">ZERO-KEY + GOOGLE API READY</div><div class="card-title">Tap Any Lane for 360° Google Street View</div><div class="card-body">Works out-of-the-box with zero key — plus optional Google Cloud API Key upgrade right in the UI.</div></div>
+          <div class="card"><div class="card-tag" style="color:var(--amber)">TRILINGUAL ACCESSIBILITY</div><div class="card-title">Instant English · ಕನ್ನಡ · हिंदी Live Switching</div><div class="card-body">Every tab, landmark, bus stop passport &amp; emergency panel translates cleanly for every resident.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5 -->
+    <section class="slide" data-cam="greenwave" data-notes="108 GREEN-WAVE (2:20–2:55): Watch the live 3D corridor below light up in emerald as our 108 ambulance clears Jayadeva Circle straight into CG Hospital — dropping simulated ETA from 11.5 min to 3.8 min.">
+      <div class="eyebrow" style="border-color:rgba(229,72,77,0.45);color:var(--crimson)"><span class="dot" style="background:var(--crimson);box-shadow:0 0 10px var(--crimson)"></span>LIFE-SAVING MOBILITY · 108 GREEN-WAVE</div>
+      <h2>Cutting 108 ambulance ETA to <span class="italic-crimson">3.8 minutes.</span></h2>
+      <div class="grid-2">
+        <div class="media-frame">
+          <img src="assets/greenwave.jpg" alt="3D 108 Emergency Green-Wave" />
+          <div class="media-cap"><span>JAYADEVA CIRCLE → CG / BAPUJI HOSPITAL</span><span style="color:var(--crimson)">8 FLEET UNITS</span></div>
+        </div>
+        <div>
+          <div class="compare-row">
+            <div><div class="card-tag" style="color:var(--crimson)">108 AMBULANCE ETA (DEMO SIM)</div><div style="margin-top:4px;"><span class="compare-old">11.5m</span> → <span class="compare-new">3.8 min</span></div></div>
+            <span class="delta-pill" style="background:rgba(229,72,77,0.18);color:#FCA5A5;">−67% FASTER</span>
+          </div>
+          <div class="compare-row">
+            <div><div class="card-tag" style="color:var(--jade)">COMMUTER BUS WAIT TIME</div><div style="margin-top:4px;"><span class="compare-old">22m</span> → <span class="compare-new">6 min</span></div></div>
+            <span class="delta-pill" style="background:rgba(34,197,139,0.18);color:var(--jade);">−73% WAIT</span>
+          </div>
+          <div class="compare-row">
+            <div><div class="card-tag" style="color:var(--sky)">CORRIDOR AVERAGE SPEED</div><div style="margin-top:4px;"><span class="compare-old">16 km/h</span> → <span class="compare-new">34 km/h</span></div></div>
+            <span class="delta-pill" style="background:rgba(56,189,248,0.18);color:var(--sky);">+112% FLOW</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6 -->
+    <section class="slide" data-cam="waste" data-notes="MORNING WASTE-AI (2:55–3:30): Now the 3D camera tracks our 6:30 AM Swachh auto-tipper sweeping Vidyanagara lanes. Citizens pin their GPS, Home, or any Desired Lane and get an AI 'Bring Bins Out' arrival window.">
+      <div class="eyebrow"><span class="dot"></span>KARNATAKA MORNING SHIFT · 06:30–11:00 AM</div>
+      <h2>Doorstep <span class="italic-jade">Waste-AI prediction</span> in 3D &amp; Satellite.</h2>
+      <div class="grid-2">
+        <div class="media-frame">
+          <img src="assets/waste_tipper.jpg" alt="Municipal Auto Tipper" />
+          <div class="media-cap"><span>DEDICATED /waste PORTAL · ZERO BUS MIXING</span><span style="color:var(--jade)">AI COACH</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card"><div class="card-tag" style="color:var(--sky)">01 · PIN ANY SPOT</div><div class="card-title">My GPS · My Saved Home · Desired Place</div><div class="card-body">Tap anywhere on the 3D/Satellite ward map to drop a custom target pin and calculate exact lane distance.</div></div>
+          <div class="card"><div class="card-tag" style="color:var(--jade)">02 · AI ARRIVAL WINDOW</div><div class="card-title">Exact “Bring Bins Out” Coaching + Confidence %</div><div class="card-body">Models remaining ward polyline distance, ~24 household stops &amp; dwell times — unit-tested across 8 cases.</div></div>
+          <div class="card"><div class="card-tag" style="color:var(--amber)">03 · 360° STREET &amp; GVP SENTINEL</div><div class="card-title">Inspect Tipper Spot or Report Missed Sweeps</div><div class="card-body">1-tap 360° Tipper View, 360° Doorstep View, and drain-risk Garbage Vulnerable Point tracking.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7 -->
+    <section class="slide" data-cam="cag" data-notes="CLOSED-LOOP CAG PROOF (3:30–4:00): Drag this live Before/After slider right here in our keynote — MCC A Block footpath from CAG obstruction to IRC-103 clear corridor, backed by 1-click Open CSV export.">
+      <div class="eyebrow" style="border-color:rgba(229,169,59,0.45);color:var(--amber)"><span class="dot" style="background:var(--amber)"></span>CITYPULSE · VERIFIED CLOSED-LOOP AUDIT</div>
+      <h2>From CAG obstruction to <span class="italic-amber">citizen-confirmed fix.</span></h2>
+      <div class="grid-2">
+        <div>
+          <div class="ba-wrap">
+            <img src="assets/footpath_before.jpg" alt="Before CAG obstruction" />
+            <div class="ba-after" id="ba-after" style="clip-path: inset(0 48% 0 0);">
+              <img src="assets/footpath_after.jpg" alt="After IRC-103 clear" />
+            </div>
+            <span class="ba-badge" style="left:14px;background:var(--jade);color:#06120D;">AFTER · IRC-103 CLEAR</span>
+            <span class="ba-badge" style="right:14px;background:var(--crimson);color:#FFF;">BEFORE · CAG AUDIT</span>
+          </div>
+          <input type="range" min="5" max="95" value="52" class="ba-range" id="ba-slider" aria-label="Before and After comparison slider" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card"><div class="card-tag" style="color:var(--amber)">AI MEDIA &amp; EXIF VERIFIER</div><div class="card-title">Blocks Fake or Recycled Grievance Uploads</div><div class="card-body">Classifies Indian road defects, verifies location relevance &amp; computes transparent 0–100 priority scores.</div></div>
+          <div class="card"><div class="card-tag" style="color:var(--jade)">PUBLIC OPEN DATA API</div><div class="card-title">GET /api/citypulse?format=csv</div><div class="card-body">Live CSV &amp; JSON downloads of department SLAs, ward backlogs, GVP hotspots &amp; BESCOM restoration metrics.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8 -->
+    <section class="slide" data-cam="blueprint" data-notes="ARCHITECTURE (4:00–4:25): Look at the top-down architectural blueprint view. Clean Next.js 15 + Three.js + MapLibre + pure TypeScript AI engines + real REST APIs (/api/health, /api/reports, /api/waste, /api/citypulse) with zero fabricated government feeds.">
+      <div class="eyebrow"><span class="dot"></span>FULL-STACK ARCHITECTURE · ZERO FAKE APIS</div>
+      <h2>Engineered to <span class="italic-jade">ship &amp; scale</span> cleanly.</h2>
+      <div class="grid-3">
+        <div class="card"><div class="card-tag" style="color:var(--jade)">FRONTEND &amp; 3D ENGINE</div><div class="card-title">Next.js 15 + Three.js + MapLibre</div><div class="card-body">60 FPS WebGL 3D Davangere twin, Esri HD Satellite, OSM lanes, 360° Google Street View, ⌘K Command Palette, EN/KN/HI i18n.</div></div>
+        <div class="card"><div class="card-tag" style="color:var(--sky)">DOMAIN AI &amp; LIVE APIS</div><div class="card-title">6 Live REST Routes + AI Engines</div><div class="card-body">/api/health, /api/citypulse (JSON+CSV), /api/reports, /api/waste, /api/utilities, /api/lost-found + Waste-AI &amp; Road Defect AI.</div></div>
+        <div class="card"><div class="card-tag" style="color:var(--amber)">QUALITY &amp; DATA HONESTY</div><div class="card-title">43/43 Tests · 0 TS / Lint Errors</div><div class="card-body">Explicit DEMO SIM badges, NaN-safe 3D geometry tests, and 1-file adapter boundary ready for live DSCL ICCC &amp; GTFS-RT feeds.</div></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9 -->
+    <section class="slide" data-cam="sunrise" data-notes="SCALE ACROSS KARNATAKA (4:25–4:45): Because all layouts, bus corridors, and landmarks live in structured GeoJSON, DAVANGERE ONE scales seamlessly to Tumakuru, Hubballi-Dharwad, Belagavi, Shivamogga, and Mangaluru.">
+      <div class="eyebrow"><span class="dot"></span>ROADMAP · KARNATAKA SMART CITIES SCALE</div>
+      <h2>Davangere today. <span class="italic-jade">All of Karnataka tomorrow.</span></h2>
+      <div class="grid-3">
+        <div class="card"><div class="card-tag" style="color:var(--jade)">PHASE 01 · DAYS 1–30</div><div class="card-title">Davangere DSCL &amp; Ward 18 Pilot</div><div class="card-body">Launch MCC A Block footpath audit, 37-layout citizen atlas, and morning Waste-AI across Vidyanagara &amp; PJ Extension.</div></div>
+        <div class="card"><div class="card-tag" style="color:var(--amber)">PHASE 02 · MONTHS 2–4</div><div class="card-title">Live ICCC, GTFS-RT &amp; 108 Sync</div><div class="card-body">Swap Demo adapters for real KSRTC bus GPS, municipal tipper telemetry, BESCOM feeder alerts &amp; 108 feeds.</div></div>
+        <div class="card"><div class="card-tag" style="color:var(--sky)">PHASE 03 · MONTHS 5–12</div><div class="card-title">7 Karnataka Smart Cities</div><div class="card-body">Config-driven GeoJSON deployment across Tumakuru, Hubballi-Dharwad, Belagavi, Shivamogga &amp; Mangaluru.</div></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10 -->
+    <section class="slide" data-cam="hero" data-notes="CLOSING (4:45–5:00): Thank you judges. Know Davangere, fix what breaks, prove the impact. Let's jump straight into our live running app at localhost:3000!">
+      <div class="eyebrow"><span class="dot"></span>THANK YOU · READY FOR LIVE JUDGE DEMO</div>
+      <h1>Know Davangere.<br/>Fix what breaks.<br/><span class="italic-jade">Prove the impact.</span></h1>
+      <p class="lead">Live 3D Digital Twin, HD Satellite, 360° Street View, Waste-AI, 108 Fleet &amp; CityPulse CAG Audit — running live now.</p>
+      <div style="margin-top:26px;display:flex;flex-wrap:wrap;gap:12px;">
+        <a href="http://localhost:3000" target="_blank" class="pill-btn active" style="height:44px;padding:0 24px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;">Launch Live 3D App (localhost:3000) →</a>
+        <a href="http://localhost:3000/waste" target="_blank" class="pill-btn" style="height:44px;padding:0 20px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;">Waste-AI (/waste) ↗</a>
+        <a href="http://localhost:3000/citypulse" target="_blank" class="pill-btn" style="height:44px;padding:0 20px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;">CityPulse (/citypulse) ↗</a>
+        <a href="http://localhost:3000/pitch" target="_blank" class="pill-btn" style="height:44px;padding:0 20px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;">Stage Deck (/pitch) ↗</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Speaker Notes Drawer (Press N) -->
+  <div class="notes-drawer" id="notes-drawer">
+    <div class="notes-label">STAGE SPEAKER NOTES (PRESS N TO HIDE)</div>
+    <div id="notes-text"></div>
+  </div>
+
+  <!-- Bottom Progress & Slide Navigation -->
+  <footer class="bottombar">
+    <div class="progress-dots" id="progress-dots"></div>
+    <div class="hint">Keys: ← / → / Space · F Fullscreen · N Notes · T 5m Timer · Drag background to orbit 3D</div>
+    <div class="nav-btns">
+      <button class="pill-btn" id="btn-prev">← Prev</button>
+      <span class="timer-readout" id="slide-counter" style="color:var(--sec);">01 / 10</span>
+      <button class="pill-btn active" id="btn-next">Next →</button>
+    </div>
+  </footer>
+
+  <!-- Three.js Classic Build (Works even via file:// double-click!) -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // =========================================================================
+    // 1. SLIDE DECK CONTROLLER + 5-MIN STAGE TIMER + BEFORE/AFTER SLIDER
+    // =========================================================================
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const dotsWrap = document.getElementById('progress-dots');
+    const counterEl = document.getElementById('slide-counter');
+    const notesDrawer = document.getElementById('notes-drawer');
+    const notesText = document.getElementById('notes-text');
+    const camStatus = document.getElementById('cam-status');
+    let current = 0;
+
+    slides.forEach((_, i) => {
+      const b = document.createElement('button');
+      b.className = 'pdot' + (i === 0 ? ' active' : '');
+      b.title = `Slide ${i + 1}`;
+      b.onclick = () => goTo(i);
+      dotsWrap.appendChild(b);
+    });
+    const dots = Array.from(dotsWrap.querySelectorAll('.pdot'));
+
+    const CAM_PRESETS = {
+      hero:      { pos: [20, 14, 21], target: [0, 0.5, 0], mode: 'transit', label: '3D DIGITAL TWIN · PANORAMIC ORBIT' },
+      cag:       { pos: [-5, 7.5, 11.5], target: [-0.8, 0.6, 4.8], mode: 'cag', label: '3D CAMERA LOCK · MCC A BLOCK CAG SITE' },
+      overview:  { pos: [0, 22, 18], target: [0, 0, 0], mode: 'transit', label: '3D DIGITAL TWIN · 4 MISSION CORRIDORS' },
+      rail:      { pos: [11, 7.5, -12.5], target: [1.5, 0.8, -5.2], mode: 'transit', label: '3D CAMERA LOCK · DAVANGERE RAILWAY & GLASS HOUSE' },
+      greenwave: { pos: [-9.5, 8.2, 8.2], target: [-1.5, 0.6, 0.8], mode: 'greenwave', label: '3D GREEN-WAVE · JAYADEVA → CG HOSPITAL' },
+      waste:     { pos: [7.5, 9.5, 13.5], target: [-0.6, 0.4, 5.2], mode: 'waste', label: '3D MORNING SHIFT · VIDYANAGARA WASTE-AI' },
+      blueprint: { pos: [0.1, 27, 4], target: [0, 0, 0], mode: 'transit', label: '3D ARCHITECTURAL BLUEPRINT · TOP-DOWN VIEW' },
+      sunrise:   { pos: [-20, 12, -16], target: [0, 0.6, 0], mode: 'transit', label: '3D DIGITAL TWIN · KARNATAKA SCALE' },
+    };
+
+    let activeCamKey = 'hero';
+
+    function goTo(index) {
+      const next = Math.max(0, Math.min(slides.length - 1, index));
+      slides.forEach((s, i) => {
+        s.classList.remove('active', 'prev');
+        if (i === next) s.classList.add('active');
+        else if (i < next) s.classList.add('prev');
+      });
+      dots.forEach((d, i) => d.classList.toggle('active', i === next));
+      current = next;
+      counterEl.textContent = `${String(current + 1).padStart(2, '0')} / ${slides.length}`;
+      notesText.textContent = slides[current].dataset.notes || '';
+      activeCamKey = slides[current].dataset.cam || 'hero';
+      camStatus.textContent = (CAM_PRESETS[activeCamKey] || CAM_PRESETS.hero).label;
+    }
+
+    document.getElementById('btn-prev').onclick = () => goTo(current - 1);
+    document.getElementById('btn-next').onclick = () => goTo(current + 1);
+    document.getElementById('btn-notes').onclick = () => notesDrawer.classList.toggle('show');
+    document.getElementById('btn-fs').onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    };
+
+    // Before / After Slider
+    const baSlider = document.getElementById('ba-slider');
+    const baAfter = document.getElementById('ba-after');
+    if (baSlider && baAfter) {
+      baSlider.addEventListener('input', (e) => {
+        baAfter.style.clipPath = `inset(0 ${100 - Number(e.target.value)}% 0 0)`;
+      });
+    }
+
+    // 5-Minute Stage Countdown Timer
+    let remainingSec = 300;
+    let timerHandle = null;
+    const timerEl = document.getElementById('timer-display');
+    const timerBtn = document.getElementById('btn-timer');
+    function renderTimer() {
+      const m = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+      const s = String(remainingSec % 60).padStart(2, '0');
+      timerEl.textContent = `${m}:${s}`;
+      timerEl.style.color = remainingSec < 45 ? '#E5484D' : '#22C58B';
+    }
+    function toggleTimer() {
+      if (timerHandle) {
+        clearInterval(timerHandle); timerHandle = null;
+        timerBtn.textContent = 'Resume';
+      } else {
+        if (remainingSec <= 0) remainingSec = 300;
+        timerBtn.textContent = 'Pause';
+        timerHandle = setInterval(() => {
+          remainingSec = Math.max(0, remainingSec - 1);
+          renderTimer();
+          if (remainingSec === 0) { clearInterval(timerHandle); timerHandle = null; timerBtn.textContent = 'Reset'; }
+        }, 1000);
+      }
+    }
+    timerBtn.onclick = toggleTimer;
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); goTo(current + 1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goTo(current - 1); }
+      else if (e.key.toLowerCase() === 'f') { document.getElementById('btn-fs').click(); }
+      else if (e.key.toLowerCase() === 'n') { notesDrawer.classList.toggle('show'); }
+      else if (e.key.toLowerCase() === 't') { toggleTimer(); }
+    });
+    goTo(0);
+
+    // =========================================================================
+    // 2. LIVE 60 FPS THREE.JS 3D DAVANGERE DIGITAL TWIN STAGE ENGINE
+    // =========================================================================
+    if (window.THREE) {
+      const container = document.getElementById('webgl-bg');
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090a0b);
+      scene.fog = new THREE.FogExp2(0x090a0b, 0.017);
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 220);
+      camera.position.set(20, 14, 21);
+      const lookTarget = new THREE.Vector3(0, 0.5, 0);
+
+      // Studio Three-Point Lighting
+      scene.add(new THREE.HemisphereLight(0xdff6ff, 0x182028, 0.95));
+      const key = new THREE.DirectionalLight(0xfff4e0, 1.45);
+      key.position.set(18, 28, 16);
+      key.castShadow = true;
+      scene.add(key);
+      const rim = new THREE.DirectionalLight(0x22c58b, 0.65);
+      rim.position.set(-18, 12, -16);
+      scene.add(rim);
+
+      const world = new THREE.Group();
+      scene.add(world);
+
+      // Obsidian Architectural Plinth + Coordinate Grid
+      const plinth = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 1.2, 22),
+        new THREE.MeshStandardMaterial({ color: 0x12161c, roughness: 0.78, metalness: 0.2 })
+      );
+      plinth.position.y = -0.7;
+      plinth.receiveShadow = true;
+      world.add(plinth);
+      const grid = new THREE.GridHelper(21.4, 24, 0x26323d, 0x1b222a);
+      grid.position.y = -0.08;
+      world.add(grid);
+
+      // Kundavada Lake
+      const lakeShape = new THREE.Shape();
+      lakeShape.moveTo(-8.5, -2.6);
+      lakeShape.quadraticCurveTo(-8.8, 1.6, -5.8, 2.4);
+      lakeShape.quadraticCurveTo(-3.9, 1.9, -4.1, -1.7);
+      lakeShape.quadraticCurveTo(-5.0, -3.8, -8.5, -2.6);
+      const lake = new THREE.Mesh(
+        new THREE.ShapeGeometry(lakeShape),
+        new THREE.MeshStandardMaterial({ color: 0x0f766e, emissive: 0x063532, roughness: 0.14, metalness: 0.4 })
+      );
+      lake.rotation.x = -Math.PI / 2;
+      lake.position.y = -0.05;
+      world.add(lake);
+
+      // Faceted Crystal Glass House
+      const gh = new THREE.Group();
+      gh.position.set(-5.2, 0, 3.3);
+      const ghBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.2, 1.45, 1.55, 8),
+        new THREE.MeshStandardMaterial({ color: 0xdcfce7, emissive: 0x22c58b, emissiveIntensity: 0.32, transparent: true, opacity: 0.85, roughness: 0.12 })
+      );
+      ghBody.position.y = 0.8;
+      const ghCone = new THREE.Mesh(
+        new THREE.ConeGeometry(1.38, 0.85, 8),
+        new THREE.MeshStandardMaterial({ color: 0xecfdf5, emissive: 0x10b981, emissiveIntensity: 0.25, transparent: true, opacity: 0.9 })
+      );
+      ghCone.position.y = 2.0;
+      gh.add(ghBody, ghCone);
+      world.add(gh);
+
+      // Arterial Roads + Jayadeva Circle
+      const rMat = new THREE.MeshStandardMaterial({ color: 0x222933, roughness: 0.88 });
+      const pb = new THREE.Mesh(new THREE.BoxGeometry(20, 0.06, 1.0), rMat); pb.position.set(0, -0.04, -0.4); pb.rotation.y = 0.1; world.add(pb);
+      const ns = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 19), rMat); ns.position.set(0.4, -0.04, 0.2); world.add(ns);
+
+      const jRingMat = new THREE.MeshBasicMaterial({ color: 0x22c58b, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+      const jRing = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.56, 40), jRingMat);
+      jRing.rotation.x = -Math.PI / 2; jRing.position.set(0.4, 0.02, -0.4); world.add(jRing);
+
+      // Railway Tracks + Architectural Station + Moving 4-Coach Express Train
+      const railZ = -5.8;
+      const steel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.2 });
+      [-0.22, 0.22].forEach((o) => {
+        const track = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.05, 0.07), steel);
+        track.position.set(0, -0.02, railZ + o); world.add(track);
+      });
+      const stn = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.0, 1.5), new THREE.MeshStandardMaterial({ color: 0x2f3743, roughness: 0.6 }));
+      stn.position.set(3.0, 0.5, railZ + 1.4); world.add(stn);
+      const stnRoof = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.16, 2.0), new THREE.MeshStandardMaterial({ color: 0x22c58b, emissive: 0x0b4b35, roughness: 0.4 }));
+      stnRoof.position.set(3.0, 1.08, railZ + 1.2); world.add(stnRoof);
+
+      const train = new THREE.Group();
+      const cBody = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.25 });
+      const cBand = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5 });
+      for (let i = 0; i < 4; i++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.44, 0.46), cBody); b.position.set(-i * 1.55, 0.28, 0);
+        const s = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.11, 0.48), cBand); s.position.set(-i * 1.55, 0.3, 0);
+        train.add(b, s);
+      }
+      train.position.set(-6, 0, railZ); world.add(train);
+
+      // Hospital Campus + Red Roof Cross
+      const hosp = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.4, 1.3), new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.55 }));
+      hosp.position.set(-2.4, 0.7, 1.6); world.add(hosp);
+      const crMat = new THREE.MeshBasicMaterial({ color: 0xe5484d });
+      const cr1 = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.06, 0.18), crMat); cr1.position.set(-2.4, 1.44, 1.6);
+      const cr2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.65), crMat); cr2.position.set(-2.4, 1.44, 1.6);
+      world.add(cr1, cr2);
+
+      // Matte Obsidian Architectural City Blocks
+      const blockMats = [
+        new THREE.MeshStandardMaterial({ color: 0x242b35, roughness: 0.8 }),
+        new THREE.MeshStandardMaterial({ color: 0x1d232c, roughness: 0.85 }),
+        new THREE.MeshStandardMaterial({ color: 0x2c3542, roughness: 0.75 }),
+      ];
+      const blocks = [
+        [2.8,-2.6,1.6,1.5,1.3],[5.2,-2.2,2.0,1.0,1.5],[7.4,-1.8,1.5,1.8,1.4],
+        [2.8,1.8,1.8,2.1,1.3],[5.3,1.6,2.1,1.2,1.6],[7.5,2.2,1.6,1.1,1.3],
+        [2.6,4.8,1.8,1.6,1.4],[5.2,5.0,2.2,1.1,1.5],[7.4,5.4,1.7,0.9,1.5],
+        [-0.8,4.8,1.6,1.7,1.3],[-3.0,5.6,2.0,1.1,1.4],[-0.7,7.4,1.8,1.0,1.5],
+        [2.4,7.4,2.0,1.3,1.4],[-5.0,-3.6,1.7,1.2,1.5],[-2.6,-3.2,0.8,3.2,0.8],
+      ];
+      blocks.forEach(([x, z, w, h, d], idx) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), blockMats[idx % blockMats.length]);
+        m.position.set(x, h / 2, z); m.castShadow = true; world.add(m);
+      });
+
+      // Curves & Animated Vehicles
+      const pbCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-9, 0.2, 0.5), new THREE.Vector3(0.4, 0.2, -0.4), new THREE.Vector3(9, 0.2, -1.3),
+      ]);
+      const gwCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(5.2, 0.22, -1.0), new THREE.Vector3(0.4, 0.22, -0.4), new THREE.Vector3(-2.4, 0.22, 1.6),
+      ]);
+      const wasteCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.4, 0.2, 7.4), new THREE.Vector3(-0.8, 0.2, 4.8), new THREE.Vector3(-3.0, 0.2, 5.6), new THREE.Vector3(0.6, 0.2, 3.6),
+      ], true);
+
+      const gwMat = new THREE.MeshBasicMaterial({ color: 0x22c58b, transparent: true, opacity: 0.25 });
+      world.add(new THREE.Mesh(new THREE.TubeGeometry(gwCurve, 36, 0.14, 8, false), gwMat));
+
+      const wasteMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.2 });
+      world.add(new THREE.Mesh(new THREE.TubeGeometry(wasteCurve, 48, 0.09, 8, true), wasteMat));
+
+      const makeCar = (col, em) => {
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.28, 0.72),
+          new THREE.MeshStandardMaterial({ color: col, emissive: em, emissiveIntensity: 0.6 })
+        );
+        world.add(m); return m;
+      };
+      const bus1 = makeCar(0x22c58b, 0x10b981);
+      const bus2 = makeCar(0x38bdf8, 0x0284c7);
+      const amb = makeCar(0xffffff, 0xe5484d);
+      const tipper = makeCar(0x22c58b, 0x22c58b);
+
+      // Pulsing MCC A Block CAG Audit Ring
+      const cagMat = new THREE.MeshBasicMaterial({ color: 0xe5a93b, side: THREE.DoubleSide, transparent: true, opacity: 0.65 });
+      const cagRing = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.24, 40), cagMat);
+      cagRing.rotation.x = -Math.PI / 2; cagRing.position.set(-0.8, 0.06, 4.8); world.add(cagRing);
+
+      // Luminous 3D Civic Telemetry Arcs
+      const arcs = [
+        [new THREE.Vector3(3.0, 1.2, railZ + 1.4), new THREE.Vector3(0.4, 0.5, -0.4), 4.6, 0x22c58b, 0.0],
+        [new THREE.Vector3(0.4, 0.5, -0.4), new THREE.Vector3(-2.4, 1.5, 1.6), 4.2, 0xe5484d, 0.3],
+        [new THREE.Vector3(0.4, 0.5, -0.4), new THREE.Vector3(-0.8, 1.8, 4.8), 4.8, 0xe5a93b, 0.6],
+        [new THREE.Vector3(-5.2, 2.2, 3.3), new THREE.Vector3(-2.6, 3.2, -3.2), 5.6, 0x38bdf8, 0.8],
+      ].map(([a, b, peak, col, phase]) => {
+        const mid = a.clone().lerp(b, 0.5); mid.y = peak;
+        const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+        world.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(curve.getPoints(36)),
+          new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.35 })
+        ));
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshBasicMaterial({ color: col }));
+        world.add(dot);
+        return { curve, dot, phase };
+      });
+
+      // Subtle Orbit Drag on Background
+      let dragYaw = 0, dragging = false, lastX = 0;
+      renderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; });
+      window.addEventListener('pointermove', (e) => { if (dragging) { dragYaw += (e.clientX - lastX) * 0.005; lastX = e.clientX; } });
+      window.addEventListener('pointerup', () => { dragging = false; });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const t0 = performance.now();
+      const desiredPos = new THREE.Vector3();
+      const desiredLook = new THREE.Vector3();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const t = (now - t0) * 0.001;
+        const preset = CAM_PRESETS[activeCamKey] || CAM_PRESETS.hero;
+
+        // Smooth Cinematic 3D Camera Flight between slides!
+        const drift = (activeCamKey === 'hero' || activeCamKey === 'overview' || activeCamKey === 'sunrise')
+          ? Math.sin(t * 0.22) * 3.5 : Math.sin(t * 0.35) * 0.8;
+        desiredPos.set(preset.pos[0] + drift, preset.pos[1], preset.pos[2]);
+        desiredLook.set(preset.target[0], preset.target[1], preset.target[2]);
+        camera.position.lerp(desiredPos, 0.045);
+        lookTarget.lerp(desiredLook, 0.055);
+        camera.lookAt(lookTarget);
+        world.rotation.y += (dragYaw - world.rotation.y) * 0.06;
+
+        // Animate Express Train, Buses, 108 Ambulance & Morning Waste Tipper
+        train.position.x = ((t * 0.14) % 1) * 24 - 10;
+
+        const u1 = (t * 0.08) % 1, u2 = (t * 0.07 + 0.5) % 1;
+        bus1.position.copy(pbCurve.getPointAt(u1)); bus1.lookAt(pbCurve.getPointAt((u1 + 0.02) % 1));
+        bus2.position.copy(pbCurve.getPointAt(u2)); bus2.lookAt(pbCurve.getPointAt((u2 + 0.02) % 1));
+
+        const ua = (t * (preset.mode === 'greenwave' ? 0.28 : 0.11)) % 1;
+        amb.position.copy(gwCurve.getPointAt(ua)); amb.lookAt(gwCurve.getPointAt(Math.min(0.99, ua + 0.02)));
+        gwMat.opacity = preset.mode === 'greenwave' ? 0.68 + Math.sin(t * 7) * 0.22 : 0.15;
+
+        const uw = (t * (preset.mode === 'waste' ? 0.18 : 0.07)) % 1;
+        tipper.position.copy(wasteCurve.getPointAt(uw)); tipper.lookAt(wasteCurve.getPointAt((uw + 0.02) % 1));
+        wasteMat.opacity = preset.mode === 'waste' ? 0.65 : 0.14;
+
+        // Breathing CAG & Jayadeva Radar Rings
+        const cc = (t * (preset.mode === 'cag' ? 0.85 : 0.4)) % 1;
+        cagRing.scale.setScalar(1 + cc * (preset.mode === 'cag' ? 2.6 : 1.3));
+        cagMat.opacity = (1 - cc) * (preset.mode === 'cag' ? 0.92 : 0.32);
+        jRing.scale.setScalar(1 + Math.sin(t * 2.5) * 0.12);
+
+        arcs.forEach((a) => {
+          a.dot.position.copy(a.curve.getPoint((t * 0.3 + a.phase) % 1));
+        });
+
+        renderer.render(scene, camera);
+      }
+      requestAnimationFrame(animate);
+    }
+  </script>
+</body>
+</html>

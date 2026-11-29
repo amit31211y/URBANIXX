@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e7dec8"/>
+      <stop offset="100%" stop-color="#c4b293"/>
+    </linearGradient>
+    <linearGradient id="folder" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="4" dy="10" stdDeviation="12" flood-color="#1c1917" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <!-- Concrete bus shelter bench surface -->
+  <rect width="800" height="500" fill="url(#bg)"/>
+  <g opacity="0.18" stroke="#57534e" stroke-width="2">
+    <line x1="0" y1="110" x2="800" y2="120"/>
+    <line x1="0" y1="380" x2="800" y2="395"/>
+    <rect x="40" y="30" width="720" height="440" fill="none" stroke-dasharray="6 14"/>
+  </g>
+  <!-- Green translucent hospital prescription file -->
+  <g transform="translate(175,85) rotate(-5)" filter="url(#sh)">
+    <rect x="0" y="18" width="440" height="305" rx="18" fill="url(#folder)"/>
+    <!-- White paper sheets slightly peeking out -->
+    <rect x="18" y="4" width="400" height="275" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+    <rect x="44" y="32" width="120" height="16" rx="4" fill="#ef4444" opacity="0.8"/>
+    <rect x="44" y="64" width="260" height="10" rx="4" fill="#94a3b8"/>
+    <rect x="44" y="88" width="210" height="10" rx="4" fill="#cbd5e1"/>
+    <rect x="44" y="112" width="280" height="10" rx="4" fill="#cbd5e1"/>
+    <!-- Front translucent green flap -->
+    <path d="M0 78 L440 78 L440 305 Q440 323 422 323 L18 323 Q0 323 0 305 Z" fill="url(#folder)" opacity="0.88"/>
+    <!-- Snap button -->
+    <circle cx="220" cy="112" r="14" fill="#e2e8f0" stroke="#065f46" stroke-width="3"/>
+    <circle cx="220" cy="112" r="6" fill="#94a3b8"/>
+    <!-- Medical cross icon (no personal text) -->
+    <rect x="366" y="242" width="40" height="12" rx="3" fill="#ecfdf5" opacity="0.9"/>
+    <rect x="380" y="228" width="12" height="40" rx="3" fill="#ecfdf5" opacity="0.9"/>
+  </g>
+  <rect x="20" y="446" width="230" height="34" rx="8" fill="#0f172a" fill-opacity="0.78"/>
+  <text x="135" y="468" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#fde047" text-anchor="middle">DEMO ILLUSTRATION · DOCS</text>
+</svg>

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="slab" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d6d3d1"/>
+      <stop offset="100%" stop-color="#a8a29e"/>
+    </linearGradient>
+  </defs>
+  <!-- Asphalt road edge -->
+  <rect width="800" height="500" fill="url(#road)"/>
+  <!-- Footpath concrete strip -->
+  <polygon points="0,120 800,80 800,360 0,430" fill="url(#slab)"/>
+  <!-- Yellow & black painted kerb -->
+  <polygon points="0,415 800,348 800,378 0,448" fill="#facc15"/>
+  <polygon points="100,407 200,398 200,428 100,438" fill="#1e293b"/>
+  <polygon points="320,388 420,380 420,410 320,419" fill="#1e293b"/>
+  <polygon points="540,370 640,362 640,392 540,400" fill="#1e293b"/>
+  <!-- Open collapsed storm drain pit -->
+  <polygon points="240,185 520,165 555,310 215,342" fill="#0f172a"/>
+  <!-- Broken concrete slab tilted into the drain -->
+  <polygon points="255,210 470,192 490,296 270,322" fill="#78716c" stroke="#44403c" stroke-width="5"/>
+  <!-- Exposed rebar steel rods -->
+  <g stroke="#92400e" stroke-width="4">
+    <line x1="470" y1="205" x2="528" y2="198"/>
+    <line x1="476" y1="238" x2="538" y2="230"/>
+    <line x1="482" y1="272" x2="544" y2="264"/>
+  </g>
+  <!-- Safety warning cone placed by residents -->
+  <g transform="translate(135,205)">
+    <polygon points="0,95 66,95 45,0 21,0" fill="#f97316"/>
+    <polygon points="14,32 52,32 56,50 10,50" fill="#f8fafc"/>
+    <rect x="-8" y="92" width="82" height="12" rx="4" fill="#ea580c"/>
+  </g>
+  <rect x="20" y="446" width="275" height="34" rx="8" fill="#0f172a" fill-opacity="0.82"/>
+  <text x="157" y="468" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#fde047" text-anchor="middle">DEMO ILLUSTRATION · DRAIN SLAB</text>
+</svg>

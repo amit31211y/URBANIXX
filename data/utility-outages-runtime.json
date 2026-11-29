@@ -1,0 +1,124 @@
+[
+  {
+    "id": "util-bescom-1",
+    "serviceType": "bescom_power",
+    "authorityName": "BESCOM Davangere Sub-Division (Demo Notice)",
+    "feederOrProvider": "F-04 Vidyanagara 11kV Feeder (66kV SRRS Station)",
+    "title": "Scheduled 11kV Feeder Maintenance & Tree Trimming",
+    "affectedAreas": [
+      "Vidyanagara 1st–5th Cross",
+      "BIET College Road",
+      "UBDT Quarters"
+    ],
+    "wardNumbers": [
+      29
+    ],
+    "reason": "Preventive insulator replacement, jumper tightening & monsoon branch clearance along BIET–Vidyanagara 11kV line.",
+    "startTimeIso": "2026-11-28T04:30:00Z",
+    "expectedFixTimeIso": "2026-11-28T10:30:00Z",
+    "expectedFixLabel": "Today · 04:00 PM IST",
+    "status": "under_maintenance",
+    "helpline": "1912",
+    "coordinate": [
+      75.9154,
+      14.4392
+    ],
+    "stillDownReports": 12,
+    "officialRefId": "BESCOM-DVG-F04-2811",
+    "updatedAt": "2026-11-28T04:40:00Z",
+    "statusLabel": "DEMO_SIMULATED",
+    "isDemo": true
+  },
+  {
+    "id": "util-net-1",
+    "serviceType": "internet_fiber",
+    "authorityName": "Davangere Telecom & Smart-Road Duct Coordination (Demo)",
+    "feederOrProvider": "BSNL FTTH / Local Fiber Backhaul · PB Road Duct",
+    "title": "Fiber Optic Splice Repair — Internet Cut During Utility Duct Shift",
+    "affectedAreas": [
+      "PJ Extension",
+      "AVK College Road",
+      "MCC B Block (Medical College Rd)"
+    ],
+    "wardNumbers": [
+      14,
+      22
+    ],
+    "reason": "Underground fiber trunk accidentally nicked during stormwater duct shifting near Jayadeva–AVK junction; fusion splicing crew on site.",
+    "startTimeIso": "2026-11-28T06:00:00Z",
+    "expectedFixTimeIso": "2026-11-28T12:00:00Z",
+    "expectedFixLabel": "Today · 05:30 PM IST",
+    "status": "fault_restoring",
+    "helpline": "1800-425-6020",
+    "coordinate": [
+      75.9168,
+      14.4628
+    ],
+    "stillDownReports": 19,
+    "officialRefId": "DVG-FIBER-PJ-409",
+    "updatedAt": "2026-11-28T06:20:00Z",
+    "statusLabel": "DEMO_SIMULATED",
+    "isDemo": true
+  },
+  {
+    "id": "util-bescom-2",
+    "serviceType": "bescom_power",
+    "authorityName": "BESCOM Davangere West Sub-Division (Demo Notice)",
+    "feederOrProvider": "F-09 Shamanur & Kundavada 11kV Feeder",
+    "title": "Planned Transformer Load-Balancing Shutdown",
+    "affectedAreas": [
+      "Shamanur Cross",
+      "SS Layout A & B Block",
+      "Glass House Lakefront"
+    ],
+    "wardNumbers": [
+      31,
+      35
+    ],
+    "reason": "Upgrading 250kVA distribution transformer near Shamanur Cross to prevent evening voltage drops.",
+    "startTimeIso": "2026-11-29T04:30:00Z",
+    "expectedFixTimeIso": "2026-11-29T08:30:00Z",
+    "expectedFixLabel": "Tomorrow · 02:00 PM IST",
+    "status": "scheduled",
+    "helpline": "1912",
+    "coordinate": [
+      75.9046,
+      14.4518
+    ],
+    "stillDownReports": 3,
+    "officialRefId": "BESCOM-DVG-F09-2911",
+    "updatedAt": "2026-11-28T03:30:00Z",
+    "statusLabel": "DEMO_SIMULATED",
+    "isDemo": true
+  },
+  {
+    "id": "util-net-2",
+    "serviceType": "internet_fiber",
+    "authorityName": "BESCOM Pole-Shifting & ISP Coordination Desk (Demo)",
+    "feederOrProvider": "Multi-ISP Overhead Fiber Corridor · Mandipet / Clock Tower",
+    "title": "Scheduled Overhead Fiber Re-Routing Maintenance",
+    "affectedAreas": [
+      "Mandipet Old Town",
+      "Clock Tower Circle",
+      "Kalikadevi Road"
+    ],
+    "wardNumbers": [
+      6
+    ],
+    "reason": "Re-stringing broadband fiber lines onto newly installed BESCOM poles along Old Town Smart Road.",
+    "startTimeIso": "2026-11-28T08:30:00Z",
+    "expectedFixTimeIso": "2026-11-28T11:30:00Z",
+    "expectedFixLabel": "Today · 05:00 PM IST",
+    "status": "scheduled",
+    "helpline": "1800-425-6020",
+    "coordinate": [
+      75.9182,
+      14.4718
+    ],
+    "stillDownReports": 5,
+    "officialRefId": "DVG-FIBER-OT-112",
+    "updatedAt": "2026-11-28T05:00:00Z",
+    "statusLabel": "DEMO_SIMULATED",
+    "isDemo": true
+  }
+]
