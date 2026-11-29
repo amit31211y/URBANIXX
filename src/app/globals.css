@@ -24,7 +24,7 @@
 
 @theme inline {
   --font-sans: var(--font-sans-ui), var(--font-kannada), var(--font-devanagari), -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: var(--font-editorial), Georgia, serif;
+  --font-serif: var(--font-editorial), var(--font-sans-ui), sans-serif;
   --font-mono: var(--font-mono-ui), ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -57,11 +57,11 @@ html[lang="hi"] body {
   background-size: 28px 28px;
 }
 
-/* Editorial display font helper for high-craft headings */
+/* Precision civic display font helper (IBM Plex Sans — authoritative GIS / engineering hierarchy) */
 .font-editorial {
-  font-family: var(--font-editorial), Georgia, serif;
-  letter-spacing: -0.015em;
-  font-weight: 400;
+  font-family: var(--font-editorial), var(--font-sans-ui), sans-serif;
+  letter-spacing: -0.025em;
+  font-weight: 600;
 }
 
 /* Precision tabular telemetry numbers */

@@ -32,6 +32,7 @@ import {
   ROAD_SEGMENTS,
   SEED_DEMO_REPORTS,
   SEED_LOST_FOUND,
+  getLandmarkGeoAccuracy,
   type IncidentScenarioId,
 } from '@/data/davangereGeo';
 import {
@@ -78,10 +79,12 @@ import {
   DavangereThreeGameWorld,
   type FrontBusSighting,
   type SimViewMode,
+  type ThreeCameraTelemetry,
   type ThreeSkyMood,
   type ThreeWorldFocusTarget,
   type UserStreetLocation,
 } from './DavangereThreeGameWorld';
+import { GisCartographyOverlay } from './GisCartographyOverlay';
 import { HudBottomBar } from './HudBottomBar';
 import {
   HudTelemetryDrawer,
@@ -173,6 +176,29 @@ export function SpatialHudShell({
     coord: [75.9212, 14.4633],
     label: 'Jayadeva Circle · Davangere City Heart',
   });
+  const [resetNorthSeq, setResetNorthSeq] = useState<number>(0);
+  const [cameraTelemetry, setCameraTelemetry] = useState<{
+    coordinate: LngLat;
+    bearingDeg: number;
+    altitudeMeters: number;
+    fps?: number;
+  }>({
+    coordinate: DAVANGERE_CENTER,
+    bearingDeg: 0,
+    altitudeMeters: 740,
+    fps: 60,
+  });
+
+  const handleThreeCameraTelemetry = useCallback((t: ThreeCameraTelemetry) => {
+    setCameraTelemetry(t);
+  }, []);
+
+  const handleMapCameraTelemetry = useCallback(
+    (t: { coordinate: LngLat; bearingDeg: number; altitudeMeters: number }) => {
+      setCameraTelemetry({ ...t, fps: undefined });
+    },
+    []
+  );
 
   const dismissCinema = useCallback(() => {
     setCinemaOpen(false);
@@ -912,6 +938,7 @@ export function SpatialHudShell({
           highlightedOutageType={highlightedOutage?.type ?? null}
           layerVisibility={layerVisibility}
           cinematicOrbit={cinemaOpen}
+          resetNorthSeq={resetNorthSeq}
           focusTarget={threeFocusTarget}
           onSelectBus={(id) => {
             // Classic clean behavior: tapping a bus directly opens the left Conveyance panel (no floating top-right box!)
@@ -938,6 +965,7 @@ export function SpatialHudShell({
           onFrontBusUpdate={setFrontBus}
           onTelemetryUpdate={handleThreeTelemetry}
           onAmbulancePositionsUpdate={setLiveAmbulanceCoords}
+          onCameraTelemetry={handleThreeCameraTelemetry}
         />
       ) : (
         <SpatialCityCanvas
@@ -966,6 +994,8 @@ export function SpatialHudShell({
           cameraTarget={cameraTarget}
           commuterPin={commuterPin}
           googleApiKey={googleApiKey}
+          resetNorthSeq={resetNorthSeq}
+          onCameraTelemetry={handleMapCameraTelemetry}
           onTelemetryTick={handleMapTelemetry}
           onSelectBus={(id) => {
             setSelectedBusId(id);
@@ -1483,9 +1513,25 @@ export function SpatialHudShell({
               <MapPin className="h-3 w-3 shrink-0" />
               <span>{selectedLandmark.address}</span>
             </div>
-            <div className="hud-mono text-[9px] text-slate-400">
-              GPS: {selectedLandmark.coordinate[1].toFixed(4)}° N,{' '}
-              {selectedLandmark.coordinate[0].toFixed(4)}° E
+            <div className="flex items-center justify-between gap-2">
+              <span className="hud-mono text-[10px] text-slate-300">
+                WGS84: {selectedLandmark.coordinate[1].toFixed(5)}° N,{' '}
+                {selectedLandmark.coordinate[0].toFixed(5)}° E
+              </span>
+              {(() => {
+                const acc = getLandmarkGeoAccuracy(selectedLandmark);
+                return (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                      acc === 'verified_osm'
+                        ? 'bg-[#22C58B]/15 text-[#22C58B]'
+                        : 'bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    {acc === 'verified_osm' ? 'Verified OSM' : 'Outer Showcase'}
+                  </span>
+                );
+              })()}
             </div>
           </div>
 
@@ -1990,6 +2036,21 @@ export function SpatialHudShell({
           dismissCinema();
           handlePreviewStreetCoord(activeSpot.coord, activeSpot.label);
         }}
+      />
+
+      <GisCartographyOverlay
+        coordinate={cameraTelemetry.coordinate}
+        bearingDeg={cameraTelemetry.bearingDeg}
+        altitudeMeters={cameraTelemetry.altitudeMeters}
+        modeLabel={
+          visualMode === 'game3d'
+            ? '3D Twin'
+            : visualMode === 'satellite'
+            ? 'Satellite GIS'
+            : 'Vector Map'
+        }
+        fps={cameraTelemetry.fps}
+        onResetNorth={() => setResetNorthSeq((n) => n + 1)}
       />
 
       <HudBottomBar

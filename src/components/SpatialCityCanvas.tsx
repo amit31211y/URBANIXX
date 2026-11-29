@@ -87,6 +87,8 @@ export interface SpatialCityCanvasProps {
   cameraTarget: CameraTarget | null;
   commuterPin: { coordinate: LngLat; label: string } | null;
   googleApiKey?: string;
+  resetNorthSeq?: number;
+  onCameraTelemetry?: (telemetry: { coordinate: LngLat; bearingDeg: number; altitudeMeters: number }) => void;
   onTelemetryTick: (
     vehicles: BusVehicleState[],
     ambulanceProgress: number,
@@ -1027,6 +1029,23 @@ export function SpatialCityCanvas(props: SpatialCityCanvasProps) {
       }
     });
 
+    const emitMapCamera = () => {
+      const cb = propsRef.current.onCameraTelemetry;
+      if (!cb) return;
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      const bearing = ((map.getBearing() % 360) + 360) % 360;
+      // Ground meters visible from Web Mercator zoom at 14.46°N
+      const altitudeMeters = Math.max(40, Math.round(78271 * Math.cos((14.46 * Math.PI) / 180) / Math.pow(2, zoom - 3)));
+      cb({
+        coordinate: [center.lng, center.lat],
+        bearingDeg: bearing,
+        altitudeMeters,
+      });
+    };
+    map.on('move', emitMapCamera);
+    map.on('load', emitMapCamera);
+
     // Click any 3D Bus OR its Registration Plate to open "Where Is My Bus"!
     for (const busLayer of ['dvg-buses-3d-ext', 'dvg-bus-labels-text']) {
       map.on('click', busLayer, (e) => {
@@ -1451,6 +1470,12 @@ export function SpatialCityCanvas(props: SpatialCityCanvasProps) {
     });
   }, [props.cameraTarget, props.visualMode]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !props.resetNorthSeq) return;
+    map.easeTo({ bearing: 0, duration: 550 });
+  }, [props.resetNorthSeq]);
+
   const gCenter = props.cameraTarget?.center ?? DAVANGERE_INITIAL_CAMERA.center;
   const gLat = gCenter[1];
   const gLng = gCenter[0];
@@ -1485,7 +1510,7 @@ export function SpatialCityCanvas(props: SpatialCityCanvasProps) {
       )}
 
       {/* Zero-Key Map Engine Pill (Interactive Live OSM/Esri + 1-Tap Full Google Maps / Google Satellite!) */}
-      <div className="hud-glass fixed right-4 bottom-20 z-30 flex items-center gap-1 rounded-2xl border border-white/15 p-1 text-[11px] font-bold text-slate-100 shadow-xl">
+      <div className="studio-pill fixed right-3 bottom-28 z-20 flex items-center gap-1 rounded-[12px] p-1 text-[11px] font-medium text-[#E6E9EC] sm:bottom-32">
         <button
           type="button"
           onClick={() => setMapEngine('interactive')}

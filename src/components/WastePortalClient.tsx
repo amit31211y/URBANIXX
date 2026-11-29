@@ -774,7 +774,7 @@ export function WastePortalClient(props: WastePortalClientProps) {
 
         {/* ==================== ONE CLEAN COLLAPSIBLE RIGHT STUDIO INSPECTOR ==================== */}
         {inspectorOpen && (
-          <section className="studio-panel hud-scroll relative z-20 w-full border-t border-white/[0.08] p-4 text-xs md:absolute md:right-3 md:top-16 md:max-h-[calc(100vh-5.5rem)] md:w-[348px] md:overflow-y-auto md:rounded-[18px]">
+          <section className="studio-panel hud-scroll relative z-20 w-full border-t border-white/[0.08] p-4 text-xs lg:absolute lg:right-3 lg:top-20 lg:max-h-[calc(100vh-6.25rem)] lg:w-[356px] lg:overflow-y-auto lg:rounded-[18px]">
             <div className="mb-3 flex items-start justify-between gap-2 border-b border-white/[0.08] pb-2.5">
               <div>
                 <div className="hud-mono text-[10px] font-bold uppercase tracking-wider text-emerald-400">
