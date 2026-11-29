@@ -1130,21 +1130,6 @@ export function SpatialHudShell({
 
         <button
           type="button"
-          onClick={() => {
-            setActiveTab('civic');
-            setCivicSubTab('cityPulse');
-            setDrawerOpen(true);
-            flyTo([75.9144, 14.4552], 16.5, 58, -16);
-          }}
-          title="Open Repair Memory Intelligence & 11-Step Judge Demo"
-          className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-[#22C58B]/40 bg-[#22C58B]/15 px-2 text-[11px] font-semibold text-[#22C58B] hover:bg-[#22C58B]/25"
-        >
-          <Sparkles className="h-3 w-3" />
-          <span>Repair AI</span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => handlePreviewStreetCoord(activeSpot.coord, activeSpot.label)}
           title="Open 360° Google Street View for current Davangere spot"
           className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-white/[0.08] bg-white/[0.04] px-2 text-[11px] font-medium text-[#E6E9EC] hover:bg-white/[0.1]"

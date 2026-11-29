@@ -459,11 +459,12 @@ export function RepairMemoryPanel({
               setActiveReportId(e.target.value);
               onSelectReport?.(e.target.value);
             }}
-            className="h-8 flex-1 rounded-[9px] border border-white/12 bg-[#171B20] px-2 text-[11px] text-[#F2F4F6] focus:border-[#22C58B] focus:outline-none"
+            className="h-8 min-w-0 flex-1 truncate rounded-[9px] border border-white/12 bg-[#171B20] px-2 text-[11px] text-[#F2F4F6] focus:border-[#22C58B] focus:outline-none"
           >
             {civicReports.map((rep) => (
               <option key={rep.id} value={rep.id} className="bg-[#0F1113]">
-                {rep.title.slice(0, 56)} ({rep.status})
+                {rep.title.slice(0, compact ? 32 : 56)}
+                {rep.title.length > (compact ? 32 : 56) ? '…' : ''}
               </option>
             ))}
           </select>
@@ -480,7 +481,7 @@ export function RepairMemoryPanel({
           )}
         </div>
         {selectedReport && (
-          <div className="flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[#9DA4AE]">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[#9DA4AE]">
             <span className="hud-mono">{formatWgs84Readout(selectedReport.coordinate)}</span>
             <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#E6E9EC]">
               {selectedReport.status.replace(/_/g, ' ')}
