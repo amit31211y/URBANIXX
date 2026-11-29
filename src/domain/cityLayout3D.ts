@@ -8,11 +8,14 @@
  */
 
 import type { LngLat } from './types';
+import {
+  WORLD_METERS_PER_UNIT,
+  WORLD_ORIGIN,
+  projectLngLatToWorld2D,
+  unprojectWorld2DToLngLat,
+} from './geoProjection';
 
-export const WORLD_METERS_PER_UNIT = 10;
-export const WORLD_ORIGIN: LngLat = [75.9125, 14.4535];
-const LNG_METERS_PER_DEG = 111_320 * Math.cos((WORLD_ORIGIN[1] * Math.PI) / 180);
-const LAT_METERS_PER_DEG = 111_320;
+export { WORLD_METERS_PER_UNIT, WORLD_ORIGIN };
 
 export interface Vec2 {
   x: number;
@@ -71,17 +74,11 @@ export interface RoadSample2D {
 }
 
 export function projectLngLat2D(coord: LngLat): Vec2 {
-  return {
-    x: ((coord[0] - WORLD_ORIGIN[0]) * LNG_METERS_PER_DEG) / WORLD_METERS_PER_UNIT,
-    z: -((coord[1] - WORLD_ORIGIN[1]) * LAT_METERS_PER_DEG) / WORLD_METERS_PER_UNIT,
-  };
+  return projectLngLatToWorld2D(coord);
 }
 
 export function unproject2DToLngLat(x: number, z: number): LngLat {
-  return [
-    WORLD_ORIGIN[0] + (x * WORLD_METERS_PER_UNIT) / LNG_METERS_PER_DEG,
-    WORLD_ORIGIN[1] - (z * WORLD_METERS_PER_UNIT) / LAT_METERS_PER_DEG,
-  ];
+  return unprojectWorld2DToLngLat(x, z);
 }
 
 /** Exact Euclidean distance from point (px, pz) to finite line segment (ax, az)-(bx, bz). */

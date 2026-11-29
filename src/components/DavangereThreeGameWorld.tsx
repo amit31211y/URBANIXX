@@ -32,6 +32,11 @@ import {
   type RoadSample2D,
   type Vec2,
 } from '@/domain/cityLayout3D';
+import {
+  WORLD_METERS_PER_UNIT,
+  getWebMercatorTileGridWorldBounds,
+  lngLatToTileXY,
+} from '@/domain/geoProjection';
 import type { LiveSimTelemetry } from '@/domain/trafficSimulator';
 import type { BusVehicleState, CityAiMode, LngLat } from '@/domain/types';
 import { DAVANGERE_WASTE_FLEET_SEEDS } from '@/data/davangereWasteData';
@@ -135,13 +140,12 @@ function buildSatelliteTilePlane(
   yPos: number,
   maxAnisotropy: number,
   centerCoord: LngLat = DAVANGERE_CENTER
-): { mesh: THREE.Mesh; texture: THREE.CanvasTexture } {
-  const n = Math.pow(2, zoom);
-  const latRad = (centerCoord[1] * Math.PI) / 180;
-  const txCenter = Math.floor(((centerCoord[0] + 180) / 360) * n);
-  const tyCenter = Math.floor(
-    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n
-  );
+): { mesh: THREE.Mesh; texture: THREE.CanvasTexture; cancelLoads: () => void } {
+  const { tx: txCenter, ty: tyCenter } = lngLatToTileXY(centerCoord, zoom);
+  const txMin = txCenter - halfTiles;
+  const txMax = txCenter + halfTiles;
+  const tyMin = tyCenter - halfTiles;
+  const tyMax = tyCenter + halfTiles;
 
   const gridCount = halfTiles * 2 + 1;
   const tilePx = 256;
@@ -149,7 +153,7 @@ function buildSatelliteTilePlane(
   canvas.width = gridCount * tilePx;
   canvas.height = gridCount * tilePx;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#6E7762';
+  ctx.fillStyle = '#4B5546';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -158,34 +162,30 @@ function buildSatelliteTilePlane(
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
 
+  let disposed = false;
+  const activeImages: HTMLImageElement[] = [];
+
   for (let gx = 0; gx < gridCount; gx += 1) {
     for (let gy = 0; gy < gridCount; gy += 1) {
-      const tx = txCenter - halfTiles + gx;
-      const ty = tyCenter - halfTiles + gy;
+      const tx = txMin + gx;
+      const ty = tyMin + gy;
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        if (disposed) return;
         ctx.drawImage(img, gx * tilePx, gy * tilePx, tilePx, tilePx);
         texture.needsUpdate = true;
       };
       img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+      activeImages.push(img);
     }
   }
 
-  const westLng = ((txCenter - halfTiles) / n) * 360 - 180;
-  const eastLng = ((txCenter + halfTiles + 1) / n) * 360 - 180;
-  const northLat =
-    (Math.atan(Math.sinh(Math.PI * (1 - (2 * (tyCenter - halfTiles)) / n))) * 180) / Math.PI;
-  const southLat =
-    (Math.atan(Math.sinh(Math.PI * (1 - (2 * (tyCenter + halfTiles + 1)) / n))) * 180) / Math.PI;
-
-  const nw = projectToWorld([westLng, northLat]);
-  const se = projectToWorld([eastLng, southLat]);
-  const planeW = Math.abs(se.x - nw.x);
-  const planeD = Math.abs(se.z - nw.z);
+  // Exact conformal EPSG:3857 ground-metric plane bounds (0-skew alignment with all 3D roads & buildings!)
+  const bounds = getWebMercatorTileGridWorldBounds(zoom, txMin, txMax, tyMin, tyMax);
 
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(planeW, planeD),
+    new THREE.PlaneGeometry(bounds.width, bounds.depth),
     new THREE.MeshStandardMaterial({
       map: texture,
       roughness: 0.94,
@@ -194,9 +194,18 @@ function buildSatelliteTilePlane(
     })
   );
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set((nw.x + se.x) / 2, yPos, (nw.z + se.z) / 2);
+  mesh.position.set(bounds.centerX, yPos, bounds.centerZ);
 
-  return { mesh, texture };
+  const cancelLoads = () => {
+    disposed = true;
+    for (const img of activeImages) {
+      img.onload = null;
+      img.src = '';
+    }
+    activeImages.length = 0;
+  };
+
+  return { mesh, texture, cancelLoads };
 }
 
 /** Crisp 2x HiDPI Multi-Storey Davangere Building Facade (512x1024 sharp textures!) */
@@ -1244,37 +1253,24 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       rimLight.position.set(-150, 90, -110);
       scene.add(rimLight);
 
-      // 1. THREE-TIER ULTRA-HD REAL DAVANGERE SATELLITE PYRAMID (depthWrite: false + strict renderOrder = ZERO FLICKERING!)
+      // 1. OPTIMIZED 3-TIER EPSG:3857 SATELLITE PYRAMID (179 tiles vs 526 — 3x faster load, zero skew, clean disposal!)
       const outerGround = new THREE.Mesh(
         new THREE.PlaneGeometry(3200, 3200),
-        new THREE.MeshStandardMaterial({ color: 0x62734e, roughness: 0.96, depthWrite: false })
+        new THREE.MeshStandardMaterial({ color: 0x4b5546, roughness: 0.96, depthWrite: false })
       );
       outerGround.rotation.x = -Math.PI / 2;
       outerGround.position.y = 0.0;
       outerGround.renderOrder = 0;
       scene.add(outerGround);
 
-      const satOuter = buildSatelliteTilePlane(15, 4, 0.0, maxAniso);
+      const satOuter = buildSatelliteTilePlane(15, 3, 0.0, maxAniso, DAVANGERE_CENTER);
       satOuter.mesh.renderOrder = 1;
-      const satMidHD = buildSatelliteTilePlane(17, 5, 0.0, maxAniso, [75.910, 14.456]);
+      const satMidHD = buildSatelliteTilePlane(17, 4, 0.0, maxAniso, [75.915, 14.458]);
       satMidHD.mesh.renderOrder = 2;
-      // 4 Stitched Zoom-18 Ultra-HD Quadrants (~0.5m/px sharp imagery across ALL major Davangere campuses & hubs!)
-      const satUltraNE = buildSatelliteTilePlane(18, 4, 0.0, maxAniso, [75.920, 14.464]);
-      const satUltraSE = buildSatelliteTilePlane(18, 4, 0.0, maxAniso, [75.914, 14.447]);
-      const satUltraSW = buildSatelliteTilePlane(18, 4, 0.0, maxAniso, [75.898, 14.452]);
-      const satUltraNW = buildSatelliteTilePlane(18, 4, 0.0, maxAniso, [75.890, 14.472]);
-      satUltraNE.mesh.renderOrder = 3;
-      satUltraSE.mesh.renderOrder = 3;
-      satUltraSW.mesh.renderOrder = 3;
-      satUltraNW.mesh.renderOrder = 3;
-      scene.add(
-        satOuter.mesh,
-        satMidHD.mesh,
-        satUltraNE.mesh,
-        satUltraSE.mesh,
-        satUltraSW.mesh,
-        satUltraNW.mesh
-      );
+      const satUltraCore = buildSatelliteTilePlane(18, 3, 0.0, maxAniso, [75.918, 14.462]);
+      satUltraCore.mesh.renderOrder = 3;
+      const satPlanes = [satOuter, satMidHD, satUltraCore];
+      scene.add(satOuter.mesh, satMidHD.mesh, satUltraCore.mesh);
 
       // DAVANGERE CITY MUNICIPAL RING OUTLINE (clean understated slate border)
       const cityBoundaryCoords: LngLat[] = [
@@ -1441,24 +1437,32 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const dashDummy = new THREE.Object3D();
       const routeCurves: THREE.CatmullRomCurve3[] = [];
       const roadSamples: RoadSample2D[] = [];
-      const robCenter = projectToWorld([75.9235, 14.4663]);
+      // Verified OSM Davangere PB Road Railway Overbridge coordinate (aligned to Railway Station corridor)
+      const robCenter = projectToWorld([75.9222, 14.4655]);
+      const ROB_BRIDGE_RADIUS = 13.5; // ~135m realistic approach ramp
+      const ROB_DECK_HEIGHT = 0.95; // ~9.5m realistic Indian ROB clearance (was artificially 46m!)
 
       for (let rIdx = 0; rIdx < BUS_ROUTES.length; rIdx += 1) {
         const route = BUS_ROUTES[rIdx]!;
-        const pts3 = route.coordinates
-          .filter((_, idx) => idx % 2 === 0 || idx === route.coordinates.length - 1)
-          .map((c) => {
-            const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 5.2);
-            const p = new THREE.Vector3(safe.x, 0, safe.z);
-            const distRob = Math.hypot(p.x - robCenter.x, p.z - robCenter.z);
-            if (distRob < 22) p.y = Math.cos((distRob / 22) * (Math.PI / 2)) * 4.6;
-            return p;
-          });
+        // Preserve full real OSRM road centerline vertices (no 50% decimation cutting corners!)
+        const rawPts: THREE.Vector3[] = [];
+        for (let idx = 0; idx < route.coordinates.length; idx += 1) {
+          const c = route.coordinates[idx]!;
+          const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 4.8);
+          const p = new THREE.Vector3(safe.x, 0, safe.z);
+          if (rawPts.length > 0 && rawPts[rawPts.length - 1]!.distanceToSquared(p) < 0.04) continue;
+          const distRob = Math.hypot(p.x - robCenter.x, p.z - robCenter.z);
+          if (distRob < ROB_BRIDGE_RADIUS) {
+            p.y = Math.cos((distRob / ROB_BRIDGE_RADIUS) * (Math.PI / 2)) * ROB_DECK_HEIGHT;
+          }
+          rawPts.push(p);
+        }
+        const pts3 = rawPts.length >= 2 ? rawPts : route.coordinates.map((c) => projectToWorld(c));
 
-        const curve = new THREE.CatmullRomCurve3(pts3);
+        const curve = new THREE.CatmullRomCurve3(pts3, false, 'centripetal', 0.35);
         routeCurves.push(curve);
-        const sampled = curve.getPoints(140).map((pt) => {
-          const safe = keepPointOutsideLakes({ x: pt.x, z: pt.z }, waterPolys2D, 4.8);
+        const sampled = curve.getPoints(180).map((pt) => {
+          const safe = keepPointOutsideLakes({ x: pt.x, z: pt.z }, waterPolys2D, 4.4);
           return new THREE.Vector3(safe.x, pt.y, safe.z);
         });
         clearanceIndex.addPolyline(
@@ -1528,28 +1532,30 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         scene.add(buildCleanAsphaltRoad(pts3, 2.0, 0x3b4048, 0.06, 6, false));
       }
 
-      // APMC / RTO Blue-Parapet Flyover over Railway Crossing
-      const flyoverPiersMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.7 });
+      // Realistic PB Road Railway Overbridge Piers & Parapets (9.5m deck clearance)
+      const flyoverPiersMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75 });
       const flyoverBlueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 });
-      for (const offset of [-14, -7, 0, 7, 14]) {
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.8, 4.2, 10), flyoverPiersMat);
-        pillar.position.set(robCenter.x + offset, 2.0, robCenter.z);
+      for (const offset of [-8, -4, 0, 4, 8]) {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.9, 10), flyoverPiersMat);
+        pillar.position.set(robCenter.x + offset, 0.45, robCenter.z);
         scene.add(pillar);
       }
-      const flyRailL = new THREE.Mesh(new THREE.BoxGeometry(30, 0.8, 0.35), flyoverBlueMat);
-      flyRailL.position.set(robCenter.x, 4.9, robCenter.z - 1.8);
+      const flyRailL = new THREE.Mesh(new THREE.BoxGeometry(18, 0.24, 0.16), flyoverBlueMat);
+      flyRailL.position.set(robCenter.x, ROB_DECK_HEIGHT + 0.18, robCenter.z - 1.5);
       const flyRailR = flyRailL.clone();
-      flyRailR.position.z = robCenter.z + 1.8;
+      flyRailR.position.z = robCenter.z + 1.5;
       scene.add(flyRailL, flyRailR);
 
       const ambCurvePts = EMERGENCY_GREENWAVE_ROUTE.map((c) => {
-        const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 5.2);
+        const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 4.8);
         const p = new THREE.Vector3(safe.x, 0, safe.z);
         const d = Math.hypot(p.x - robCenter.x, p.z - robCenter.z);
-        if (d < 22) p.y = Math.cos((d / 22) * (Math.PI / 2)) * 4.6;
+        if (d < ROB_BRIDGE_RADIUS) {
+          p.y = Math.cos((d / ROB_BRIDGE_RADIUS) * (Math.PI / 2)) * ROB_DECK_HEIGHT;
+        }
         return p;
       });
-      const ambMainCurve = new THREE.CatmullRomCurve3(ambCurvePts);
+      const ambMainCurve = new THREE.CatmullRomCurve3(ambCurvePts, false, 'centripetal', 0.35);
       clearanceIndex.addPolyline(
         ambMainCurve.getPoints(90).map((p) => ({ x: p.x, z: p.z })),
         2.6
@@ -1587,15 +1593,16 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         };
 
         let chosen = exact;
-        if (!isParcelFree(exact.x, exact.z, 0.7)) {
+        if (!isParcelFree(exact.x, exact.z, 0.55)) {
           let found = false;
-          for (let r = 1.2; r <= 12.0 && !found; r += 1.0) {
+          // Tight maximum curb setback (<= 4.2 world units = 42m) so landmarks remain geographically anchored!
+          for (let r = 0.8; r <= 4.2 && !found; r += 0.65) {
             for (let a = 0; a < 16; a += 1) {
               const ang = (a / 16) * Math.PI * 2;
               const cx = exact.x + Math.cos(ang) * r;
               const cz = exact.z + Math.sin(ang) * r;
-              const dry = keepPointOutsideLakes({ x: cx, z: cz }, waterPolys2D, 1.8);
-              if (isParcelFree(dry.x, dry.z, 0.7)) {
+              const dry = keepPointOutsideLakes({ x: cx, z: cz }, waterPolys2D, 1.5);
+              if (isParcelFree(dry.x, dry.z, 0.45)) {
                 chosen = dry;
                 found = true;
                 break;
@@ -2611,9 +2618,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       for (let i = 0; i < REAL_DAVANGERE_BUILDINGS.length; i += 1) {
         const [lng, lat, wM, dM, hM, rotRad] = REAL_DAVANGERE_BUILDINGS[i]!;
         const p = projectLngLat2D([lng, lat]);
-        const w = Math.max(0.65, wM / 10);
-        const d = Math.max(0.65, dM / 10);
-        const h = Math.max(0.75, hM / 2.1);
+        // True ground-metric building footprints (clamped against oversized OSM compound polygons)
+        const w = Math.min(3.4, Math.max(0.65, wM / WORLD_METERS_PER_UNIT));
+        const d = Math.min(3.4, Math.max(0.65, dM / WORLD_METERS_PER_UNIT));
+        // Authentic Indian Tier-2 urban scale (1 unit = 10m; 1.35x gentle architectural readability, NOT 4.76x skyscrapers!)
+        const h = Math.min(3.0, Math.max(0.55, (hM / WORLD_METERS_PER_UNIT) * 1.35));
         const halfDiag = Math.hypot(w, d) * 0.5;
 
         if (Math.hypot(p.x - kundavadaCenter.x, p.z - kundavadaCenter.z) < 68) continue;
