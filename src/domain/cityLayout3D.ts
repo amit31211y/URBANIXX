@@ -334,7 +334,7 @@ export function generateCollisionFreeCityLayout(params: {
         const distCore = Math.hypot(bx - pbCore.x, bz - pbCore.z);
         const isGlassTower = distCore < 90 && rand() < 0.28;
         const h = isGlassTower ? 13 + rand() * 13 : 7.8 + rand() * 6.4;
-        const faceYaw = yaw + (side === 1 ? -Math.PI / 2 : Math.PI / 2);
+        const faceYaw = yaw + (side === 1 ? Math.PI / 2 : -Math.PI / 2);
         const giveSign = !isGlassTower && signCount < 110 && rand() < 0.45;
         if (giveSign) signCount += 1;
 
@@ -625,102 +625,64 @@ export function pointInPolygon2D(px: number, pz: number, polygon: Vec2[]): boole
  * If a point falls inside (or within `shoreBuffer` of) a water body, gently nudges
  * it onto the nearest dry shoreline outside the water!
  */
+
+/**
+ * Keeps points outside all lake polygons.
+ * Searches locally for the nearest safe position and limits displacement.
+ */
 export function keepPointOutsideLakes(
   pt: Vec2,
   waterPolygons: Vec2[][],
   shoreBuffer = 4.2
 ): Vec2 {
-  let x = pt.x;
-  let z = pt.z;
+  const polygons = waterPolygons.filter((poly) => poly.length >= 3);
 
-  for (const poly of waterPolygons) {
-    if (poly.length < 3) continue;
-    const inside = pointInPolygon2D(x, z, poly);
-    let bestDist = Infinity;
-    let bestEdgeX = x;
-    let bestEdgeZ = z;
-    let bestNx = 1;
-    let bestNz = 0;
+  const isSafe = (x: number, z: number): boolean => {
+    for (const poly of polygons) {
+      if (pointInPolygon2D(x, z, poly)) return false;
 
-    for (let i = 0; i < poly.length; i += 1) {
-      const a = poly[i]!;
-      const b = poly[(i + 1) % poly.length]!;
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const lenSq = dx * dx + dz * dz;
-      const t = lenSq < 1e-8 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq));
-      const cx = a.x + t * dx;
-      const cz = a.z + t * dz;
-      const d = Math.hypot(x - cx, z - cz);
-      if (d < bestDist) {
-        bestDist = d;
-        bestEdgeX = cx;
-        bestEdgeZ = cz;
-        const eLen = Math.sqrt(lenSq) || 1;
-        bestNx = -dz / eLen;
-        bestNz = dx / eLen;
+      for (let i = 0; i < poly.length; i += 1) {
+        const a = poly[i]!;
+        const b = poly[(i + 1) % poly.length]!;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const lenSq = dx * dx + dz * dz;
+
+        const t = lenSq < 1e-8 ? 0 : Math.max(
+          0,
+          Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq)
+        );
+
+        const cx = a.x + t * dx;
+        const cz = a.z + t * dz;
+
+        if (Math.hypot(x - cx, z - cz) < shoreBuffer) return false;
       }
     }
 
-    if (inside || bestDist < shoreBuffer) {
-      // Compute polygon centroid as a secondary outward hint
-      let cX = 0;
-      let cZ = 0;
-      for (const v of poly) {
-        cX += v.x;
-        cZ += v.z;
-      }
-      cX /= poly.length;
-      cZ /= poly.length;
+    return true;
+  };
 
-      const cDx = bestEdgeX - cX;
-      const cDz = bestEdgeZ - cZ;
-      const cLen = Math.hypot(cDx, cDz) || 1;
+  if (isSafe(pt.x, pt.z)) return pt;
 
-      // Primary outward direction: away from closest shore edge if outside, or edge normals if inside
-      const awayX = !inside && bestDist > 1e-4 ? (x - bestEdgeX) / bestDist : bestNx;
-      const awayZ = !inside && bestDist > 1e-4 ? (z - bestEdgeZ) / bestDist : bestNz;
+  const maxDisplacement = 12;
+  const step = 0.25;
 
-      const candidateDirs: Array<[number, number]> = [
-        [awayX, awayZ],
-        [bestNx, bestNz],
-        [-bestNx, -bestNz],
-        [cDx / cLen, cDz / cLen],
-        [-cDx / cLen, -cDz / cLen],
-      ];
+  for (let r = step; r <= maxDisplacement; r += step) {
+    for (let i = 0; i < 360; i += 1) {
+      const angle = (i / 360) * Math.PI * 2;
+      const candidate = {
+        x: pt.x + Math.cos(angle) * r,
+        z: pt.z + Math.sin(angle) * r,
+      };
 
-      let placed = false;
-      for (const [dx, dz] of candidateDirs) {
-        const cx = bestEdgeX + dx * shoreBuffer;
-        const cz = bestEdgeZ + dz * shoreBuffer;
-        if (!pointInPolygon2D(cx, cz, poly)) {
-          x = cx;
-          z = cz;
-          placed = true;
-          break;
-        }
-      }
-
-      // Concave-bay fallback: ring-search around closest shore edge until strictly outside water
-      if (!placed) {
-        for (let r = shoreBuffer; r <= 48 && !placed; r += 3.5) {
-          for (let a = 0; a < 16; a += 1) {
-            const ang = (a / 16) * Math.PI * 2;
-            const cx = bestEdgeX + Math.cos(ang) * r;
-            const cz = bestEdgeZ + Math.sin(ang) * r;
-            if (!pointInPolygon2D(cx, cz, poly)) {
-              x = cx;
-              z = cz;
-              placed = true;
-              break;
-            }
-          }
-        }
-      }
+      if (isSafe(candidate.x, candidate.z)) return candidate;
     }
   }
 
-  return { x, z };
+  // Preserve the original coordinate if no nearby safe location exists.
+  return pt;
 }
+
 
 

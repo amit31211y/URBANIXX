@@ -8,7 +8,6 @@ import {
   Crosshair,
   ExternalLink,
   Globe,
-  Landmark,
   Map as MapIcon,
   MapPin,
   PanelLeftOpen,
@@ -31,7 +30,6 @@ import {
   ROAD_SEGMENTS,
   SEED_DEMO_REPORTS,
   SEED_LOST_FOUND,
-  getLandmarkGeoAccuracy,
   type IncidentScenarioId,
 } from '@/data/davangereGeo';
 import {
@@ -73,6 +71,8 @@ import type {
   WasteVehicleState,
 } from '@/domain/wasteTypes';
 import { useLocale } from '@/i18n/LocaleContext';
+import type { SwaramCommandIntent } from '@/domain/swaramCommandParser';
+import { formatWgs84Readout, isWithinDavangereUrbanBounds } from '@/domain/geoProjection';
 import { CommandSpotlight } from './CommandSpotlight';
 import {
   DavangereThreeGameWorld,
@@ -83,6 +83,10 @@ import {
   type ThreeWorldFocusTarget,
   type UserStreetLocation,
 } from './DavangereThreeGameWorld';
+import {
+  GeoSatelliteStreetModal,
+  type GeoInspectionTarget,
+} from './GeoSatelliteStreetModal';
 import { GisCartographyOverlay } from './GisCartographyOverlay';
 import { HudBottomBar } from './HudBottomBar';
 import {
@@ -90,8 +94,10 @@ import {
   type CivicSubTab,
   type SimpleTab,
 } from './HudTelemetryDrawer';
+import { LandmarkInfoPanel } from './LandmarkInfoPanel';
 import { SpatialCityCanvas, type CameraTarget } from './SpatialCityCanvas';
 import { StudioCinemaHero } from './StudioCinemaHero';
+import { SwaramVoiceNavigator } from './SwaramVoiceNavigator';
 
 const LOCALES: Array<{ code: Locale; label: string }> = [
   { code: 'en', label: 'EN' },
@@ -141,16 +147,12 @@ export function SpatialHudShell({
   const { locale, setLocale, t } = useLocale();
 
   const [visualMode, setVisualMode] = useState<MapVisualMode>('game3d');
-  const [googleMapPreview, setGoogleMapPreview] = useState<{
-    coordinate: LngLat;
-    label: string;
-    mapType: 'sv' | 'k' | 'm';
-  } | null>(null);
+  const [googleMapPreview, setGoogleMapPreview] = useState<GeoInspectionTarget | null>(null);
   const [googleApiKey, setGoogleApiKey] = useState<string>(
     process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
   );
-  const [showApiKeyBox, setShowApiKeyBox] = useState<boolean>(false);
-  const [apiKeyDraft, setApiKeyDraft] = useState<string>('');
+  const [gisAuditOverlay, setGisAuditOverlay] = useState<boolean>(false);
+  const [topDownViewSeq, setTopDownViewSeq] = useState<number>(0);
   const [aiMode, setAiMode] = useState<CityAiMode>('normal');
   const [skyMood, setSkyMood] = useState<ThreeSkyMood>('day');
   const [simViewMode, setSimViewMode] = useState<SimViewMode>('aerial');
@@ -701,9 +703,10 @@ export function SpatialHudShell({
     const lm = DAVANGERE_LANDMARKS.find((item) => item.id === landmarkId);
     if (!lm) return;
     setAmbulancePopupOpen(false);
+    setSelectedStop(null);
     setSelectedLandmarkId(lm.id);
+    setActiveSpot({ coord: [...lm.coordinate], label: lm.name });
     if (alsoFly) {
-      const target3d = lm.simCoordinate ?? lm.coordinate;
       setSimViewMode('aerial');
       setCameraTarget({
         center: [...lm.coordinate],
@@ -712,12 +715,14 @@ export function SpatialHudShell({
         bearing: lm.bearing,
         seq: Date.now() + Math.random(),
       });
-      setThreeFocusTarget({
-        coordinate: [...target3d],
-        landmarkId: lm.id,
-        dist: 54,
-        seq: Date.now() + Math.random(),
-      });
+      if (lm.inUrban3DScene !== false) {
+        setThreeFocusTarget({
+          coordinate: [...lm.coordinate],
+          landmarkId: lm.id,
+          dist: 54,
+          seq: Date.now() + Math.random(),
+        });
+      }
     }
   }, []);
 
@@ -753,13 +758,86 @@ export function SpatialHudShell({
     setGpsNotice(`Street View (IRL) at ${stop.name} — drag to look 360° around the stop.`);
   }, []);
 
-  const handlePreviewStreetCoord = useCallback((coord: LngLat, label: string) => {
-    setGoogleMapPreview({
-      coordinate: [...coord],
-      label,
-      mapType: 'sv',
-    });
-  }, []);
+  const handlePreviewStreetCoord = useCallback(
+    (coord: LngLat, label: string, subtitle?: string, initialMode: 'sv' | 'k' | 'm' = 'sv') => {
+      setGoogleMapPreview({
+        coordinate: [...coord],
+        label,
+        subtitle,
+        initialMode,
+      });
+    },
+    []
+  );
+
+  const handleSwaramIntent = useCallback(
+    (intent: SwaramCommandIntent): string => {
+      switch (intent.type) {
+        case 'inspect_landmark': {
+          const lm = intent.landmark;
+          handleInspectLandmark(lm.id, true);
+          if (intent.openStreetView) {
+            handlePreviewStreetCoord(lm.coordinate, lm.name, lm.address, 'sv');
+            return `SWARAM → 360° Street View at ${lm.name} (${formatWgs84Readout(lm.coordinate, 5)})`;
+          }
+          if (intent.openSatellite) {
+            handlePreviewStreetCoord(lm.coordinate, lm.name, lm.address, 'k');
+            return `SWARAM → HD Satellite at ${lm.name} (${formatWgs84Readout(lm.coordinate, 5)})`;
+          }
+          return `SWARAM → ${lm.name} (${formatWgs84Readout(lm.coordinate, 5)}${lm.osmId ? ` · OSM ${lm.osmId}` : ''})`;
+        }
+        case 'open_street_view_current': {
+          const lm = selectedLandmarkId
+            ? DAVANGERE_LANDMARKS.find((l) => l.id === selectedLandmarkId)
+            : null;
+          const targetCoord = lm ? lm.coordinate : activeSpot.coord;
+          const targetLabel = lm ? lm.name : activeSpot.label;
+          handlePreviewStreetCoord(targetCoord, targetLabel, lm?.address, 'sv');
+          return `SWARAM → Street View locked to ${targetLabel} (${formatWgs84Readout(targetCoord, 5)})`;
+        }
+        case 'top_down_view': {
+          setVisualMode('game3d');
+          setSimViewMode('aerial');
+          setTopDownViewSeq((n) => n + 1);
+          return 'SWARAM → Switched 3D camera to 90° Top-Down Nadir alignment view.';
+        }
+        case 'toggle_gis_audit': {
+          let nextVal = !gisAuditOverlay;
+          if (typeof intent.value === 'boolean') nextVal = intent.value;
+          setVisualMode('game3d');
+          setGisAuditOverlay(nextVal);
+          return `SWARAM → GIS Footprint & Alignment Overlay ${nextVal ? 'ENABLED' : 'HIDDEN'}.`;
+        }
+        case 'set_visual_mode': {
+          setVisualMode(intent.mode);
+          return `SWARAM → Switched map mode to ${intent.mode === 'game3d' ? '3D Twin' : intent.mode === 'satellite' ? 'Satellite GIS' : 'Vector Map'}.`;
+        }
+        case 'set_ai_mode': {
+          setAiMode(intent.mode);
+          return `SWARAM → City Simulation set to ${intent.mode === 'smart_ai' ? 'Smart AI Green Wave' : 'Normal City'}.`;
+        }
+        case 'set_sky_mood': {
+          setVisualMode('game3d');
+          setSkyMood(intent.mood);
+          return `SWARAM → Lighting switched to ${intent.mood} mood.`;
+        }
+        case 'reset_north': {
+          setResetNorthSeq((n) => n + 1);
+          return 'SWARAM → Camera orientation reset to True North (000°).';
+        }
+        case 'clear_selection': {
+          setSelectedLandmarkId(null);
+          setSelectedStop(null);
+          setAmbulancePopupOpen(false);
+          setGoogleMapPreview(null);
+          return 'SWARAM → Cleared active selection.';
+        }
+        default:
+          return 'SWARAM → Command not recognized.';
+      }
+    },
+    [activeSpot, gisAuditOverlay, handleInspectLandmark, handlePreviewStreetCoord, selectedLandmarkId]
+  );
 
   const activeAmbulance = useMemo(
     () => DEMO_AMBULANCE_FLEET.find((a) => a.id === selectedAmbulanceId) ?? DEMO_AMBULANCE_FLEET[0]!,
@@ -929,6 +1007,10 @@ export function SpatialHudShell({
           selectedBusId={selectedBusId}
           followBusId={followBusId}
           selectedAmbulanceId={selectedAmbulanceId}
+          selectedLandmarkId={selectedLandmarkId}
+          gisAuditOverlay={gisAuditOverlay}
+          onToggleGisAuditOverlay={() => setGisAuditOverlay((v) => !v)}
+          topDownViewSeq={topDownViewSeq}
           userLocation={userLocation}
           vehicles={vehicles}
           wasteVehicles={mapVisibleWasteVehicles}
@@ -1128,9 +1210,21 @@ export function SpatialHudShell({
           ))}
         </div>
 
+        <SwaramVoiceNavigator
+          locale={locale}
+          activeLabel={selectedLandmark?.name ?? activeSpot.label}
+          onExecuteIntent={handleSwaramIntent}
+        />
+
         <button
           type="button"
-          onClick={() => handlePreviewStreetCoord(activeSpot.coord, activeSpot.label)}
+          onClick={() =>
+            handlePreviewStreetCoord(
+              selectedLandmark?.coordinate ?? activeSpot.coord,
+              selectedLandmark?.name ?? activeSpot.label,
+              selectedLandmark?.address
+            )
+          }
           title="Open 360° Google Street View for current Davangere spot"
           className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-white/[0.08] bg-white/[0.04] px-2 text-[11px] font-medium text-[#E6E9EC] hover:bg-white/[0.1]"
         >
@@ -1414,7 +1508,8 @@ export function SpatialHudShell({
                       : locale === 'hi'
                       ? selectedStop.hiName
                       : selectedStop.name,
-                  mapType: 'k',
+                  subtitle: selectedStop.corridor,
+                  initialMode: 'k',
                 })
               }
               className="inline-flex h-8 items-center justify-center gap-1 rounded-xl bg-cyan-400 text-[11px] font-extrabold text-slate-950 hover:bg-cyan-300"
@@ -1433,7 +1528,8 @@ export function SpatialHudShell({
                       : locale === 'hi'
                       ? selectedStop.hiName
                       : selectedStop.name,
-                  mapType: 'sv',
+                  subtitle: selectedStop.corridor,
+                  initialMode: 'sv',
                 })
               }
               className="inline-flex h-8 items-center justify-center gap-1 rounded-xl bg-emerald-500 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
@@ -1459,139 +1555,32 @@ export function SpatialHudShell({
         </div>
       )}
 
-      {/* FLOATING 3D LANDMARK ARCHITECTURAL & CIVIC DETAIL CARD (Tap any 3D Landmark or Drawer Info!) */}
+      {/* FLOATING 3D LANDMARK ARCHITECTURAL & CIVIC DETAIL PANEL (Authentic Media + Verified OSM Coordinates) */}
       {selectedLandmark && !ambulancePopupOpen && (
-        <div className="hud-glass fixed right-4 top-16 z-30 w-[345px] max-w-[calc(100vw-2rem)] rounded-2xl border border-cyan-400/45 p-3.5 text-xs text-slate-100 shadow-2xl">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300">
-                <Landmark className="h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="hud-mono rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-cyan-300">
-                    {selectedLandmark.category}
-                  </span>
-                  <span className="hud-mono rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                    {selectedLandmark.established}
-                  </span>
-                </div>
-                <div className="mt-1 text-sm font-extrabold leading-snug text-white">
-                  {locale === 'kn'
-                    ? selectedLandmark.knName
-                    : locale === 'hi'
-                    ? selectedLandmark.hiName
-                    : selectedLandmark.name}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedLandmarkId(null)}
-              aria-label="Close landmark details"
-              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="mt-2 rounded-xl border border-white/10 bg-black/30 px-2.5 py-2 space-y-1">
-            <div className="flex items-center gap-1.5 text-[10px] font-semibold text-cyan-200">
-              <MapPin className="h-3 w-3 shrink-0" />
-              <span>{selectedLandmark.address}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="hud-mono text-[10px] text-slate-300">
-                WGS84: {selectedLandmark.coordinate[1].toFixed(5)}° N,{' '}
-                {selectedLandmark.coordinate[0].toFixed(5)}° E
-              </span>
-              {(() => {
-                const acc = getLandmarkGeoAccuracy(selectedLandmark);
-                return (
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
-                      acc === 'verified_osm'
-                        ? 'bg-[#22C58B]/15 text-[#22C58B]'
-                        : 'bg-amber-500/15 text-amber-300'
-                    }`}
-                  >
-                    {acc === 'verified_osm' ? 'Verified OSM' : 'Outer Showcase'}
-                  </span>
-                );
-              })()}
-            </div>
-          </div>
-
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-200">
-            {selectedLandmark.description}
-          </p>
-
-          <div className="mt-2 flex flex-wrap gap-1">
-            {selectedLandmark.highlights.map((hl) => (
-              <span
-                key={hl}
-                className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200"
-              >
-                ✦ {hl}
-              </span>
-            ))}
-          </div>
-
-          {(() => {
-            const nearStop = BUS_STOP_PASSPORTS.find(
-              (s) => s.id === selectedLandmark.nearestStopId
-            );
-            if (!nearStop) return null;
-            return (
-              <div className="mt-2 flex items-center justify-between rounded-lg bg-white/5 px-2.5 py-1.5 text-[10px]">
-                <span className="text-slate-400">{t.hud.nearestBusStopLabel}:</span>
-                <span className="font-bold text-white">{nearStop.name}</span>
-              </div>
-            );
-          })()}
-
-          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleInspectLandmark(selectedLandmark.id, true)}
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-xl bg-cyan-400 text-[11px] font-extrabold text-slate-950 hover:bg-cyan-300"
-            >
-              <Crosshair className="h-3.5 w-3.5" />
-              <span>{t.hud.fly3dBtn}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handlePreviewStreetCoord(
-                  selectedLandmark.coordinate,
-                  locale === 'kn'
-                    ? selectedLandmark.knName
-                    : locale === 'hi'
-                    ? selectedLandmark.hiName
-                    : selectedLandmark.name
-                )
-              }
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-xl bg-emerald-500 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>{t.hud.realMapBtn}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setTripDestId(selectedLandmark.nearestStopId);
-              setSelectedItineraryId(null);
-              setActiveTab('trip');
-              setDrawerOpen(true);
-            }}
-            className="mt-1.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25"
-          >
-            <Bus className="h-3.5 w-3.5" />
-            <span>{t.hud.planTripHereBtn}</span>
-          </button>
-        </div>
+        <LandmarkInfoPanel
+          landmark={selectedLandmark}
+          locale={locale}
+          labels={{
+            nearestBusStopLabel: t.hud.nearestBusStopLabel,
+            fly3dBtn: t.hud.fly3dBtn,
+            realMapBtn: t.hud.realMapBtn,
+            planTripHereBtn: t.hud.planTripHereBtn,
+          }}
+          onClose={() => setSelectedLandmarkId(null)}
+          onFly3D={(lmId) => handleInspectLandmark(lmId, true)}
+          onOpenStreetView={(coord, label, subtitle) =>
+            handlePreviewStreetCoord(coord, label, subtitle, 'sv')
+          }
+          onOpenSatellite={(coord, label, subtitle) =>
+            handlePreviewStreetCoord(coord, label, subtitle, 'k')
+          }
+          onPlanBusTrip={(nearestStopId) => {
+            setTripDestId(nearestStopId);
+            setSelectedItineraryId(null);
+            setActiveTab('trip');
+            setDrawerOpen(true);
+          }}
+        />
       )}
 
       {/* FLOATING 3D AMBULANCE TAP-TO-INSPECT POPUP (Engaged vs Empty + 1-Tap Call 108!) */}
@@ -1783,207 +1772,27 @@ export function SpatialHudShell({
         </div>
       )}
 
-      {/* LARGE FULL-VIEW REAL GOOGLE MAPS & 360° GOOGLE STREET VIEW MODAL */}
-      {googleMapPreview && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm"
-          onClick={() => setGoogleMapPreview(null)}
-        >
-          <div
-            className="hud-glass w-[96vw] max-w-6xl overflow-hidden rounded-2xl border border-cyan-400/50 text-slate-100 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300">
-                  <MapPin className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="hud-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                    {t.hud.realGoogleViewTitle}
-                  </div>
-                  <div className="truncate text-sm font-extrabold text-white">
-                    {googleMapPreview.label}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setGoogleMapPreview(null)}
-                aria-label="Close Google Maps view"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/30 px-4 py-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setGoogleMapPreview((prev) => (prev ? { ...prev, mapType: 'sv' } : null))
-                  }
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-bold ${
-                    googleMapPreview.mapType === 'sv'
-                      ? 'bg-emerald-400 text-slate-950'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  <Globe className="h-3.5 w-3.5" />
-                  <span>360° Street View</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setGoogleMapPreview((prev) => (prev ? { ...prev, mapType: 'k' } : null))
-                  }
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-bold ${
-                    googleMapPreview.mapType === 'k'
-                      ? 'bg-cyan-400 text-slate-950'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  <Satellite className="h-3.5 w-3.5" />
-                  <span>{t.hud.googleSatelliteMode}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setGoogleMapPreview((prev) => (prev ? { ...prev, mapType: 'm' } : null))
-                  }
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-bold ${
-                    googleMapPreview.mapType === 'm'
-                      ? 'bg-cyan-400 text-slate-950'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  <MapIcon className="h-3.5 w-3.5" />
-                  <span>{t.hud.googleStreetMapMode}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApiKeyDraft(googleApiKey);
-                    setShowApiKeyBox((s) => !s);
-                  }}
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold ${
-                    googleApiKey
-                      ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
-                      : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-                  }`}
-                >
-                  <span>{googleApiKey ? 'API Key Active' : 'Add Google API Key'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const c = googleMapPreview.coordinate;
-                    setGoogleMapPreview(null);
-                    setVisualMode('game3d');
-                    flyTo(c, 16.3, 62, -20);
-                  }}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-cyan-400/45 bg-cyan-500/15 px-3 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25"
-                >
-                  <Box className="h-3.5 w-3.5" />
-                  <span>{t.hud.fly3dBtn}</span>
-                </button>
-              </div>
-            </div>
-
-            {showApiKeyBox && (
-              <div className="border-b border-white/10 bg-slate-900/95 px-4 py-2.5 space-y-1.5 text-[11px]">
-                <div className="font-bold text-emerald-300">
-                  Zero-Key Mode Already Active! (Optional Google Cloud Embed API Key)
-                </div>
-                <div className="flex gap-1.5">
-                  <input
-                    type="password"
-                    value={apiKeyDraft}
-                    onChange={(e) => setApiKeyDraft(e.target.value)}
-                    placeholder="Optional: Paste your own Google Maps Embed API key (AIza...)"
-                    className="hud-mono h-8 flex-1 rounded-lg border border-cyan-400/40 bg-slate-950 px-2.5 text-xs text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const trimmed = apiKeyDraft.trim();
-                      setGoogleApiKey(trimmed);
-                      try {
-                        if (trimmed) window.localStorage.setItem('dvg_google_maps_api_key', trimmed);
-                        else window.localStorage.removeItem('dvg_google_maps_api_key');
-                      } catch {
-                        // ignore storage error
-                      }
-                      setShowApiKeyBox(false);
-                    }}
-                    className="h-8 rounded-lg bg-emerald-500 px-3 text-xs font-extrabold text-slate-950"
-                  >
-                    Save Key
-                  </button>
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  360° Street View, Satellite & Google Map work without any key. To use your own Google Cloud quota, set{' '}
-                  <code className="text-cyan-300">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in{' '}
-                  <code className="text-cyan-300">.env.local</code>.
-                </div>
-              </div>
-            )}
-
-            <div className="relative h-[72vh] min-h-[460px] max-h-[820px] w-full bg-slate-950">
-              {(() => {
-                const lat = googleMapPreview.coordinate[1];
-                const lng = googleMapPreview.coordinate[0];
-                const key = googleApiKey.trim();
-                let iframeSrc = '';
-                if (googleMapPreview.mapType === 'sv') {
-                  iframeSrc = key
-                    ? `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${lat},${lng}&heading=0&pitch=0&fov=85`
-                    : `https://maps.google.com/maps?q=&layer=c&cbll=${lat},${lng}&cbp=11,0,0,0,0&ie=UTF8&output=svembed`;
-                } else if (googleMapPreview.mapType === 'k') {
-                  iframeSrc = key
-                    ? `https://www.google.com/maps/embed/v1/view?key=${encodeURIComponent(key)}&center=${lat},${lng}&zoom=19&maptype=satellite`
-                    : `https://maps.google.com/maps?q=${lat},${lng}&t=k&z=19&ie=UTF8&iwloc=&output=embed`;
-                } else {
-                  iframeSrc = key
-                    ? `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(key)}&q=${lat},${lng}&zoom=18`
-                    : `https://maps.google.com/maps?q=${lat},${lng}&t=m&z=18&ie=UTF8&iwloc=&output=embed`;
-                }
-                return (
-                  <iframe
-                    key={iframeSrc}
-                    title={`Google Maps - ${googleMapPreview.label}`}
-                    src={iframeSrc}
-                    className="h-full w-full border-0"
-                    loading="lazy"
-                    allowFullScreen
-                    referrerPolicy="no-referrer-when-downgrade"
-                  />
-                );
-              })()}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-slate-950/90 px-4 py-3">
-              <div className="hud-mono text-[11px] text-slate-400">
-                GPS: {googleMapPreview.coordinate[1].toFixed(5)}° N,{' '}
-                {googleMapPreview.coordinate[0].toFixed(5)}° E · Davangere
-              </div>
-              <a
-                href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${googleMapPreview.coordinate[1]},${googleMapPreview.coordinate[0]}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>{t.hud.openGoogleStreetView}</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* UNIFIED VERIFIED STREET VIEW, HD SATELLITE & ROADS INSPECTION MODAL (Zero Random Coordinates) */}
+      <GeoSatelliteStreetModal
+        target={googleMapPreview}
+        onClose={() => setGoogleMapPreview(null)}
+        showFly3dLink={false}
+        onReturnTo3D={(coord) => {
+          setVisualMode('game3d');
+          setSimViewMode('aerial');
+          if (selectedLandmark && selectedLandmark.inUrban3DScene !== false) {
+            setThreeFocusTarget({
+              coordinate: [...selectedLandmark.coordinate],
+              landmarkId: selectedLandmark.id,
+              dist: 54,
+              seq: Date.now() + Math.random(),
+            });
+          } else if (isWithinDavangereUrbanBounds(coord)) {
+            flyTo(coord, 16.2, 60, -20);
+          }
+          // Outer-district landmarks return cleanly to the current urban 3D twin view without flying into out-of-mesh void.
+        }}
+      />
 
       <CommandSpotlight
         open={spotlightOpen}

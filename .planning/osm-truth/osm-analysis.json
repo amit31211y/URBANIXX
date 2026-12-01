@@ -1,0 +1,2661 @@
+{
+  "counts": {
+    "landmarkElements": 1046,
+    "buildingPolys": 10812,
+    "buildingAvgVerts": 4.21,
+    "buildingsWithLevels": 22,
+    "buildingsWithHeight": 0,
+    "buildingBbox": [
+      75.88805,
+      14.42044,
+      75.95921,
+      14.48111
+    ],
+    "roadWays": 270,
+    "waterPolys": 8,
+    "pitchParkPolys": 35
+  },
+  "waters": [
+    {
+      "osmId": "way/127993863",
+      "name": "Davangere Water Supply Reservoir",
+      "center": [
+        75.9294,
+        14.43257
+      ],
+      "stats": {
+        "lenM": 498.7,
+        "widM": 561.5,
+        "angRad": -0.539,
+        "angDeg": -30.9,
+        "verts": 95
+      }
+    },
+    {
+      "osmId": "way/132997457",
+      "name": "Kundavada Lake",
+      "center": [
+        75.89,
+        14.45546
+      ],
+      "stats": {
+        "lenM": 1342.3,
+        "widM": 1237.6,
+        "angRad": -1.047,
+        "angDeg": -60,
+        "verts": 57
+      }
+    },
+    {
+      "osmId": "way/134007767",
+      "name": "Baati Kere",
+      "center": [
+        75.87099,
+        14.47269
+      ],
+      "stats": {
+        "lenM": 1944.3,
+        "widM": 838.3,
+        "angRad": -0.948,
+        "angDeg": -54.3,
+        "verts": 32
+      }
+    },
+    {
+      "osmId": "way/169409410",
+      "name": "Naganur Lake",
+      "center": [
+        75.90965,
+        14.4135
+      ],
+      "stats": {
+        "lenM": 517.2,
+        "widM": 867,
+        "angRad": -0.119,
+        "angDeg": -6.8,
+        "verts": 65
+      }
+    },
+    {
+      "osmId": "way/238357912",
+      "name": "Avaragere Kere",
+      "center": [
+        75.95451,
+        14.42969
+      ],
+      "stats": {
+        "lenM": 1187.7,
+        "widM": 766,
+        "angRad": 2.022,
+        "angDeg": 115.8,
+        "verts": 23
+      }
+    },
+    {
+      "osmId": "way/464126340",
+      "name": "(unnamed water)",
+      "center": [
+        75.94356,
+        14.4262
+      ],
+      "stats": {
+        "lenM": 86.9,
+        "widM": 82.3,
+        "angRad": 0.102,
+        "angDeg": 5.8,
+        "verts": 8
+      }
+    },
+    {
+      "osmId": "way/1344512217",
+      "name": "(unnamed water)",
+      "center": [
+        75.90923,
+        14.41562
+      ],
+      "stats": {
+        "lenM": 387.9,
+        "widM": 272,
+        "angRad": -2.522,
+        "angDeg": -144.5,
+        "verts": 26
+      }
+    },
+    {
+      "osmId": "relation/1730029",
+      "name": "(unnamed water)",
+      "center": [
+        75.9294,
+        14.43259
+      ],
+      "stats": {
+        "lenM": 498.7,
+        "widM": 561.5,
+        "angRad": -0.539,
+        "angDeg": -30.9,
+        "verts": 95
+      }
+    }
+  ],
+  "pitches": [
+    {
+      "osmId": "way/132996343",
+      "name": "Tennis Court",
+      "leisure": "pitch",
+      "center": [
+        75.91803,
+        14.46406
+      ],
+      "stats": {
+        "lenM": 88.3,
+        "widM": 43.3,
+        "angRad": -1.338,
+        "angDeg": -76.6,
+        "verts": 6
+      }
+    },
+    {
+      "osmId": "way/133125075",
+      "name": "Vishveshwariah Park",
+      "leisure": "park",
+      "center": [
+        75.91653,
+        14.45891
+      ],
+      "stats": {
+        "lenM": 206.4,
+        "widM": 108.5,
+        "angRad": 0.24,
+        "angDeg": 13.8,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/133125082",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91182,
+        14.45582
+      ],
+      "stats": {
+        "lenM": 275,
+        "widM": 69.3,
+        "angRad": -1.34,
+        "angDeg": -76.8,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/133168107",
+      "name": "Murga Matta",
+      "leisure": "park",
+      "center": [
+        75.92172,
+        14.46268
+      ],
+      "stats": {
+        "lenM": 282.1,
+        "widM": 169.1,
+        "angRad": 2.006,
+        "angDeg": 114.9,
+        "verts": 5
+      }
+    },
+    {
+      "osmId": "way/238053589",
+      "name": "(unnamed pitch)",
+      "leisure": "pitch",
+      "center": [
+        75.90946,
+        14.44644
+      ],
+      "stats": {
+        "lenM": 35,
+        "widM": 32.5,
+        "angRad": 3.053,
+        "angDeg": 174.9,
+        "verts": 5
+      }
+    },
+    {
+      "osmId": "way/238056030",
+      "name": "(unnamed pitch)",
+      "leisure": "pitch",
+      "center": [
+        75.91844,
+        14.44685
+      ],
+      "stats": {
+        "lenM": 109,
+        "widM": 90.6,
+        "angRad": -1.593,
+        "angDeg": -91.3,
+        "verts": 5
+      }
+    },
+    {
+      "osmId": "way/238075823",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91914,
+        14.44281
+      ],
+      "stats": {
+        "lenM": 33.2,
+        "widM": 16.3,
+        "angRad": -1.53,
+        "angDeg": -87.7,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075824",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91908,
+        14.44162
+      ],
+      "stats": {
+        "lenM": 193.5,
+        "widM": 12.9,
+        "angRad": -1.59,
+        "angDeg": -91.1,
+        "verts": 5
+      }
+    },
+    {
+      "osmId": "way/238075825",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91904,
+        14.44056
+      ],
+      "stats": {
+        "lenM": 34.4,
+        "widM": 18.7,
+        "angRad": 1.5,
+        "angDeg": 85.9,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075826",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91902,
+        14.43991
+      ],
+      "stats": {
+        "lenM": 90.5,
+        "widM": 20,
+        "angRad": -1.602,
+        "angDeg": -91.8,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075827",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.919,
+        14.43927
+      ],
+      "stats": {
+        "lenM": 26.3,
+        "widM": 20.2,
+        "angRad": -1.59,
+        "angDeg": -91.1,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075828",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91897,
+        14.43891
+      ],
+      "stats": {
+        "lenM": 38.5,
+        "widM": 16.5,
+        "angRad": -1.622,
+        "angDeg": -92.9,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075829",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91896,
+        14.43845
+      ],
+      "stats": {
+        "lenM": 45.2,
+        "widM": 19.4,
+        "angRad": 1.521,
+        "angDeg": 87.2,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075830",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91892,
+        14.43798
+      ],
+      "stats": {
+        "lenM": 36.4,
+        "widM": 13.9,
+        "angRad": 1.571,
+        "angDeg": 90,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075831",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91892,
+        14.43757
+      ],
+      "stats": {
+        "lenM": 38,
+        "widM": 12.4,
+        "angRad": 1.502,
+        "angDeg": 86,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075832",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91893,
+        14.43724
+      ],
+      "stats": {
+        "lenM": 22,
+        "widM": 12.2,
+        "angRad": -1.554,
+        "angDeg": -89,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238075833",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91915,
+        14.44318
+      ],
+      "stats": {
+        "lenM": 23.4,
+        "widM": 16.5,
+        "angRad": -1.586,
+        "angDeg": -90.8,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238085568",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91307,
+        14.45734
+      ],
+      "stats": {
+        "lenM": 246.6,
+        "widM": 25.5,
+        "angRad": -2.881,
+        "angDeg": -165.1,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238085569",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91299,
+        14.4576
+      ],
+      "stats": {
+        "lenM": 240.9,
+        "widM": 22.6,
+        "angRad": -2.864,
+        "angDeg": -164.1,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/238103944",
+      "name": "Gocart Track",
+      "leisure": "pitch",
+      "center": [
+        75.90229,
+        14.45142
+      ],
+      "stats": {
+        "lenM": 98.6,
+        "widM": 30.9,
+        "angRad": 1.558,
+        "angDeg": 89.3,
+        "verts": 5
+      }
+    },
+    {
+      "osmId": "way/238113022",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.90274,
+        14.4596
+      ],
+      "stats": {
+        "lenM": 94.9,
+        "widM": 52.6,
+        "angRad": -0.982,
+        "angDeg": -56.3,
+        "verts": 3
+      }
+    },
+    {
+      "osmId": "way/238229046",
+      "name": "(unnamed park)",
+      "leisure": "park",
+      "center": [
+        75.91669,
+        14.44206
+      ],
+      "stats": {
+        "lenM": 142.6,
+        "widM": 49.8,
+        "angRad": 1.664,
+        "angDeg": 95.4,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/266775015",
+      "name": "Daange Park",
+      "leisure": "park",
+      "center": [
+        75.92406,
+        14.4555
+      ],
+      "stats": {
+        "lenM": 185.1,
+        "widM": 158.3,
+        "angRad": 1.806,
+        "angDeg": 103.5,
+        "verts": 15
+      }
+    },
+    {
+      "osmId": "way/283350447",
+      "name": "Park in 11th cross",
+      "leisure": "park",
+      "center": [
+        75.91982,
+        14.43868
+      ],
+      "stats": {
+        "lenM": 89.4,
+        "widM": 31,
+        "angRad": 1.435,
+        "angDeg": 82.2,
+        "verts": 4
+      }
+    },
+    {
+      "osmId": "way/286704590",
+      "name": "Bellary Siddamma Park",
+      "leisure": "park",
+      "center": [
+        75.92448,
+        14.46099
+      ],
+      "stats": {
+        "lenM": 102.5,
+        "widM": 37.9,
+        "angRad": 1.605,
+        "angDeg": 92,
+        "verts": 4
+      }
+    }
+  ],
+  "landmarkMatches": {
+    "stadium": [
+      {
+        "osmId": "node/1463667046",
+        "name": "District Stadium",
+        "tags": {
+          "building": "public",
+          "leisure": "sports_centre"
+        },
+        "center": [
+          75.91948,
+          14.45658
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2462007959",
+        "name": "Mothi Veerappa High School",
+        "tags": {
+          "amenity": "school"
+        },
+        "center": [
+          75.91449,
+          14.45878
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/4969364621",
+        "name": "Millath High school",
+        "tags": {
+          "amenity": "school"
+        },
+        "center": [
+          75.92229,
+          14.48162
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/5910586876",
+        "name": "VRL Transports",
+        "tags": {},
+        "center": [
+          75.92059,
+          14.45482
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/11630675263",
+        "name": "RVK Basketball Court",
+        "tags": {
+          "leisure": "pitch"
+        },
+        "center": [
+          75.92802,
+          14.45303
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/132996343",
+        "name": "Tennis Court",
+        "tags": {
+          "leisure": "pitch"
+        },
+        "center": [
+          75.91803,
+          14.46406
+        ],
+        "stats": {
+          "lenM": 88.3,
+          "widM": 43.3,
+          "angRad": -1.338,
+          "angDeg": -76.6,
+          "verts": 6
+        }
+      },
+      {
+        "osmId": "way/132996403",
+        "name": "Government High School",
+        "tags": {
+          "amenity": "school"
+        },
+        "center": [
+          75.91902,
+          14.46403
+        ],
+        "stats": {
+          "lenM": 50.1,
+          "widM": 48.3,
+          "angRad": 1.784,
+          "angDeg": 102.2,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/132996600",
+        "name": "Government High School Ground",
+        "tags": {
+          "leisure": "recreation_ground"
+        },
+        "center": [
+          75.91858,
+          14.46502
+        ],
+        "stats": {
+          "lenM": 325.4,
+          "widM": 213.2,
+          "angRad": -1.32,
+          "angDeg": -75.6,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/132996678",
+        "name": "Bira Lingeshwara Temple Ground",
+        "tags": {},
+        "center": [
+          75.91808,
+          14.46682
+        ],
+        "stats": {
+          "lenM": 240,
+          "widM": 126,
+          "angRad": 3.072,
+          "angDeg": 176,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/133125046",
+        "name": "Mothi Veerappa High School",
+        "tags": {},
+        "center": [
+          75.91475,
+          14.45841
+        ],
+        "stats": {
+          "lenM": 129.6,
+          "widM": 101.7,
+          "angRad": -2.898,
+          "angDeg": -166,
+          "verts": 5
+        }
+      },
+      {
+        "osmId": "way/133125254",
+        "name": "UBDT Ground",
+        "tags": {
+          "leisure": "recreation_ground"
+        },
+        "center": [
+          75.9196,
+          14.45276
+        ],
+        "stats": {
+          "lenM": 177.8,
+          "widM": 116.7,
+          "angRad": -1.354,
+          "angDeg": -77.6,
+          "verts": 6
+        }
+      },
+      {
+        "osmId": "way/133165148",
+        "name": "Bapuji High School",
+        "tags": {
+          "amenity": "school",
+          "building": "yes"
+        },
+        "center": [
+          75.90902,
+          14.45367
+        ],
+        "stats": {
+          "lenM": 136.4,
+          "widM": 56.9,
+          "angRad": -1.616,
+          "angDeg": -92.6,
+          "verts": 8
+        }
+      }
+    ],
+    "biet": [
+      {
+        "osmId": "node/1464938691",
+        "name": "BIET Canteen",
+        "tags": {
+          "amenity": "restaurant"
+        },
+        "center": [
+          75.90371,
+          14.44412
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459798071",
+        "name": "BIET College Stop",
+        "tags": {},
+        "center": [
+          75.90026,
+          14.44533
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133132931",
+        "name": "Bapuji Institute of Engineering and Technology",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.9028,
+          14.44467
+        ],
+        "stats": {
+          "lenM": 567.3,
+          "widM": 304.1,
+          "angRad": 0.005,
+          "angDeg": 0.3,
+          "verts": 19
+        }
+      },
+      {
+        "osmId": "way/133165031",
+        "name": "BIET Road",
+        "tags": {},
+        "center": [
+          75.9091,
+          14.45548
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133165033",
+        "name": "BIET Road",
+        "tags": {},
+        "center": [
+          75.90678,
+          14.4474
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133165653",
+        "name": "BIET Boys Hostel",
+        "tags": {},
+        "center": [
+          75.90755,
+          14.44435
+        ],
+        "stats": {
+          "lenM": 370.8,
+          "widM": 100.4,
+          "angRad": 2.88,
+          "angDeg": 165,
+          "verts": 10
+        }
+      },
+      {
+        "osmId": "way/360525260",
+        "name": "BIET Administrative Block",
+        "tags": {
+          "building": "college"
+        },
+        "center": [
+          75.90144,
+          14.44475
+        ],
+        "stats": {
+          "lenM": 85.3,
+          "widM": 100.6,
+          "angRad": -3.016,
+          "angDeg": -172.8,
+          "verts": 37
+        }
+      },
+      {
+        "osmId": "way/360525366",
+        "name": "BIET Textile Block",
+        "tags": {
+          "building": "college"
+        },
+        "center": [
+          75.90299,
+          14.4439
+        ],
+        "stats": {
+          "lenM": 72.2,
+          "widM": 70.9,
+          "angRad": -0.062,
+          "angDeg": -3.5,
+          "verts": 8
+        }
+      },
+      {
+        "osmId": "way/360525943",
+        "name": "BIET - Mech, Elec, IP & Civil Block",
+        "tags": {
+          "building": "college"
+        },
+        "center": [
+          75.90319,
+          14.44497
+        ],
+        "stats": {
+          "lenM": 33.1,
+          "widM": 123.3,
+          "angRad": 3.058,
+          "angDeg": 175.2,
+          "verts": 44
+        }
+      },
+      {
+        "osmId": "way/360526578",
+        "name": "BIET - Workshop & Laboratory Block",
+        "tags": {
+          "building": "college"
+        },
+        "center": [
+          75.90369,
+          14.44502
+        ],
+        "stats": {
+          "lenM": 126.4,
+          "widM": 40.3,
+          "angRad": 1.528,
+          "angDeg": 87.6,
+          "verts": 10
+        }
+      }
+    ],
+    "gmit": [
+      {
+        "osmId": "node/1472212891",
+        "name": "GM Institute of Technology",
+        "tags": {
+          "building": "college",
+          "levels": "3"
+        },
+        "center": [
+          75.88497,
+          14.47607
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/8196807021",
+        "name": "GM Institute of Technology",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.8848,
+          14.4756
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133759733",
+        "name": "GM Institute of Technology",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.88508,
+          14.47626
+        ],
+        "stats": {
+          "lenM": 347.2,
+          "widM": 141.7,
+          "angRad": -1.762,
+          "angDeg": -101,
+          "verts": 4
+        }
+      }
+    ],
+    "jit": [
+      {
+        "osmId": "way/498504898",
+        "name": "Jain Institute of Technology and Schools",
+        "tags": {
+          "building": "yes",
+          "office": "educational_institution"
+        },
+        "center": [
+          75.95757,
+          14.43213
+        ],
+        "stats": {
+          "lenM": 273.6,
+          "widM": 346.8,
+          "angRad": -1.441,
+          "angDeg": -82.6,
+          "verts": 9
+        }
+      }
+    ],
+    "bennedosa": [
+      {
+        "osmId": "node/4270222491",
+        "name": "Kottureshwara Benne Dose Hotel",
+        "tags": {
+          "amenity": "fast_food"
+        },
+        "center": [
+          75.91527,
+          14.45369
+        ],
+        "stats": null
+      }
+    ],
+    "bsc": [
+      {
+        "osmId": "node/4836212432",
+        "name": "BSC",
+        "tags": {
+          "shop": "clothes"
+        },
+        "center": [
+          75.91532,
+          14.45326
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133002168",
+        "name": "BS Channabasappa & sons",
+        "tags": {
+          "shop": "mall"
+        },
+        "center": [
+          75.91908,
+          14.47284
+        ],
+        "stats": {
+          "lenM": 28.5,
+          "widM": 25.6,
+          "angRad": -0.114,
+          "angDeg": -6.5,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/133002169",
+        "name": "BS Channabasappa & sons",
+        "tags": {
+          "shop": "mall"
+        },
+        "center": [
+          75.91943,
+          14.47281
+        ],
+        "stats": {
+          "lenM": 28.4,
+          "widM": 23.8,
+          "angRad": -0.082,
+          "angDeg": -4.7,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/407688017",
+        "name": "B.S. Channabasappa & Sons",
+        "tags": {
+          "building": "commercial",
+          "levels": "3"
+        },
+        "center": [
+          75.91823,
+          14.46118
+        ],
+        "stats": {
+          "lenM": 30.6,
+          "widM": 20.6,
+          "angRad": -1.303,
+          "angDeg": -74.7,
+          "verts": 4
+        }
+      }
+    ],
+    "glasshouse": [
+      {
+        "osmId": "node/5749684679",
+        "name": "Glass House",
+        "tags": {},
+        "center": [
+          75.89403,
+          14.4495
+        ],
+        "stats": null
+      }
+    ],
+    "kundavada": [
+      {
+        "osmId": "way/132997457",
+        "name": "Kundavada Lake",
+        "tags": {
+          "natural": "water"
+        },
+        "center": [
+          75.89,
+          14.45546
+        ],
+        "stats": {
+          "lenM": 1342.3,
+          "widM": 1237.6,
+          "angRad": -1.047,
+          "angDeg": -60,
+          "verts": 57
+        }
+      },
+      {
+        "osmId": "way/133483912",
+        "name": "Kundavada Road",
+        "tags": {},
+        "center": [
+          75.89399,
+          14.46218
+        ],
+        "stats": null
+      }
+    ],
+    "clocktower": [
+      {
+        "osmId": "node/1463709446",
+        "name": "Clock Tower",
+        "tags": {},
+        "center": [
+          75.91993,
+          14.46961
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1463857194",
+        "name": "Gandhi Circle",
+        "tags": {},
+        "center": [
+          75.92377,
+          14.46639
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459798098",
+        "name": "Gandhi Circle",
+        "tags": {},
+        "center": [
+          75.92398,
+          14.46604
+        ],
+        "stats": null
+      }
+    ],
+    "jayadeva": [
+      {
+        "osmId": "node/7566600688",
+        "name": "Jayadeva Maternal & Child Health Centre",
+        "tags": {
+          "amenity": "hospital"
+        },
+        "center": [
+          75.91209,
+          14.46057
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133125153",
+        "name": "Jagadguru Jayadeva Murugarajendra Medical College",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.91571,
+          14.45494
+        ],
+        "stats": {
+          "lenM": 161.8,
+          "widM": 78.8,
+          "angRad": 1.848,
+          "angDeg": 105.9,
+          "verts": 7
+        }
+      }
+    ],
+    "jjmmc": [
+      {
+        "osmId": "node/2459798074",
+        "name": "JJMC",
+        "tags": {},
+        "center": [
+          75.91497,
+          14.45488
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/7566600663",
+        "name": "Chiranthan Dental Care",
+        "tags": {
+          "amenity": "dentist"
+        },
+        "center": [
+          75.91638,
+          14.45969
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/7566600721",
+        "name": "SS Dental Care",
+        "tags": {
+          "amenity": "dentist"
+        },
+        "center": [
+          75.9137,
+          14.45358
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/7566600723",
+        "name": "Dr. Ali Dental clinic",
+        "tags": {
+          "amenity": "dentist"
+        },
+        "center": [
+          75.91438,
+          14.46219
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/7566600734",
+        "name": "Sneha Speciality & Dental Centre",
+        "tags": {
+          "amenity": "hospital"
+        },
+        "center": [
+          75.91729,
+          14.4605
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/7566600741",
+        "name": "Nadigar Dental Clinic",
+        "tags": {
+          "amenity": "dentist"
+        },
+        "center": [
+          75.92733,
+          14.4777
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/7566600746",
+        "name": "New Dental Centre",
+        "tags": {
+          "amenity": "dentist"
+        },
+        "center": [
+          75.91606,
+          14.45059
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133125250",
+        "name": "Bapuji Dental College and Hospital",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.91614,
+          14.45345
+        ],
+        "stats": {
+          "lenM": 135.7,
+          "widM": 91,
+          "angRad": -1.343,
+          "angDeg": -76.9,
+          "verts": 6
+        }
+      },
+      {
+        "osmId": "way/133132610",
+        "name": "Dental College Boys Hostel",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.91507,
+          14.44911
+        ],
+        "stats": {
+          "lenM": 143.3,
+          "widM": 79.1,
+          "angRad": 1.815,
+          "angDeg": 104,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/133132627",
+        "name": "JJMMC Boys Hostel",
+        "tags": {},
+        "center": [
+          75.91392,
+          14.44892
+        ],
+        "stats": {
+          "lenM": 165,
+          "widM": 122.2,
+          "angRad": -2.866,
+          "angDeg": -164.2,
+          "verts": 5
+        }
+      },
+      {
+        "osmId": "way/133242798",
+        "name": "JJMMC Hostel Road",
+        "tags": {},
+        "center": [
+          75.91418,
+          14.44961
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/238064597",
+        "name": "Dental College Road",
+        "tags": {},
+        "center": [
+          75.91521,
+          14.4544
+        ],
+        "stats": null
+      }
+    ],
+    "bapujiaudi": [
+      {
+        "osmId": "node/1806982750",
+        "name": "Bapuji Bank",
+        "tags": {
+          "amenity": "bank"
+        },
+        "center": [
+          75.91968,
+          14.45403
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1822611116",
+        "name": "Bapuji Co-operative Bank",
+        "tags": {
+          "amenity": "bank"
+        },
+        "center": [
+          75.91835,
+          14.46195
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1839779622",
+        "name": "Bapuji Cooperative Bank",
+        "tags": {
+          "amenity": "bank"
+        },
+        "center": [
+          75.93132,
+          14.46038
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459118035",
+        "name": "Bapuji School",
+        "tags": {},
+        "center": [
+          75.9093,
+          14.45385
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459196166",
+        "name": "Bapuji Bank",
+        "tags": {
+          "amenity": "bank"
+        },
+        "center": [
+          75.9074,
+          14.44772
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459196167",
+        "name": "Bapuji Bank Stop",
+        "tags": {},
+        "center": [
+          75.9072,
+          14.44785
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459798072",
+        "name": "Bapuji Samudaya Bhavana",
+        "tags": {},
+        "center": [
+          75.90214,
+          14.44866
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459798082",
+        "name": "Bapuji Hospital",
+        "tags": {},
+        "center": [
+          75.92005,
+          14.45678
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2461986855",
+        "name": "Bapuji MBA College",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.8988,
+          14.45269
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/6885045621",
+        "name": "Bapuji Educational Association S. S. Institute of Medical Sciences and Research Hospital Blood Bank",
+        "tags": {
+          "amenity": "blood_bank"
+        },
+        "center": [
+          75.94159,
+          14.432
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/6885045781",
+        "name": "Bapuji Hospital Blood Bank",
+        "tags": {
+          "amenity": "blood_bank"
+        },
+        "center": [
+          75.91706,
+          14.45526
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/8187931380",
+        "name": "Bapuji Bank Atm",
+        "tags": {
+          "amenity": "atm"
+        },
+        "center": [
+          75.9417,
+          14.43162
+        ],
+        "stats": null
+      }
+    ],
+    "railway": [
+      {
+        "osmId": "node/571395225",
+        "name": "Davanagere",
+        "tags": {},
+        "center": [
+          75.92064,
+          14.46613
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/962987530",
+        "name": "Davanagere",
+        "tags": {
+          "railway": "station"
+        },
+        "center": [
+          75.91957,
+          14.46798
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1789651737",
+        "name": "Davanagere Fire Station",
+        "tags": {
+          "amenity": "fire_station"
+        },
+        "center": [
+          75.93304,
+          14.45897
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1825349565",
+        "name": "Dooradarshan Transmitter Davanagere",
+        "tags": {},
+        "center": [
+          75.92609,
+          14.43158
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1839761336",
+        "name": "RMS Davangere Post Office",
+        "tags": {
+          "amenity": "post_office"
+        },
+        "center": [
+          75.9057,
+          14.43714
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1839779207",
+        "name": "Davanagere Traffic Police Station",
+        "tags": {
+          "amenity": "police"
+        },
+        "center": [
+          75.93102,
+          14.46048
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1839790673",
+        "name": "Davanagere Prison",
+        "tags": {
+          "amenity": "prison"
+        },
+        "center": [
+          75.91872,
+          14.4692
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1840225616",
+        "name": "Davangere APMC Wholesale Vegetable Market",
+        "tags": {
+          "amenity": "marketplace"
+        },
+        "center": [
+          75.93142,
+          14.46189
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2461949484",
+        "name": "Davanagere Industrial Estate",
+        "tags": {},
+        "center": [
+          75.93705,
+          14.42455
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/4836231584",
+        "name": "Davangere Netralaya",
+        "tags": {
+          "amenity": "hospital"
+        },
+        "center": [
+          75.91431,
+          14.45664
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/5749715125",
+        "name": "Southern Star Davanagere",
+        "tags": {},
+        "center": [
+          75.90515,
+          14.45491
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/5910586877",
+        "name": "Davanagere Harihar Urban Cooperative Bank",
+        "tags": {
+          "amenity": "bank"
+        },
+        "center": [
+          75.92068,
+          14.45482
+        ],
+        "stats": null
+      }
+    ],
+    "dcoffice": [
+      {
+        "osmId": "way/173575900",
+        "name": "Deputy Commissioner's Office",
+        "tags": {
+          "building": "yes",
+          "office": "government",
+          "levels": "2"
+        },
+        "center": [
+          75.8888,
+          14.47652
+        ],
+        "stats": {
+          "lenM": 513.1,
+          "widM": 170.9,
+          "angRad": 1.8,
+          "angDeg": 103.1,
+          "verts": 7
+        }
+      }
+    ],
+    "zpoffice": [
+      {
+        "osmId": "way/389131527",
+        "name": "Zilla Panchayat Offices",
+        "tags": {
+          "building": "yes",
+          "office": "government",
+          "levels": "2"
+        },
+        "center": [
+          75.92664,
+          14.43049
+        ],
+        "stats": {
+          "lenM": 45.2,
+          "widM": 70.1,
+          "angRad": -1.928,
+          "angDeg": -110.5,
+          "verts": 16
+        }
+      }
+    ],
+    "palike": [
+      {
+        "osmId": "node/1789395886",
+        "name": "Corporation Bank",
+        "tags": {
+          "amenity": "bank"
+        },
+        "center": [
+          75.9195,
+          14.45895
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459798099",
+        "name": "Municipal Corporation Office Bus Stop",
+        "tags": {},
+        "center": [
+          75.92006,
+          14.46696
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/3832154606",
+        "name": "Corporation Bank ATM",
+        "tags": {
+          "amenity": "atm"
+        },
+        "center": [
+          75.92696,
+          14.45771
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/4887393903",
+        "name": "LIC - Life Insurance Corporation of India",
+        "tags": {
+          "office": "insurance"
+        },
+        "center": [
+          75.90289,
+          14.46983
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/8187960210",
+        "name": "Corporation Bank Naganuru",
+        "tags": {
+          "amenity": "bank"
+        },
+        "center": [
+          75.90012,
+          14.4197
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/12171184803",
+        "name": "Davanagere City Municipa Corporation Zone - 1 Offices",
+        "tags": {
+          "office": "government"
+        },
+        "center": [
+          75.90954,
+          14.48236
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/176305650",
+        "name": "Davangere City Corporation Offices",
+        "tags": {},
+        "center": [
+          75.91975,
+          14.46648
+        ],
+        "stats": {
+          "lenM": 125,
+          "widM": 148.7,
+          "angRad": -0.08,
+          "angDeg": -4.6,
+          "verts": 8
+        }
+      },
+      {
+        "osmId": "way/238030545",
+        "name": "Municipal Corporation Office",
+        "tags": {
+          "building": "public"
+        },
+        "center": [
+          75.91973,
+          14.46656
+        ],
+        "stats": {
+          "lenM": 45.1,
+          "widM": 42.3,
+          "angRad": 0.013,
+          "angDeg": 0.7,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/238030547",
+        "name": "Municipal Open Theatre",
+        "tags": {
+          "amenity": "theatre"
+        },
+        "center": [
+          75.91996,
+          14.46615
+        ],
+        "stats": {
+          "lenM": 28.4,
+          "widM": 24.4,
+          "angRad": -1.652,
+          "angDeg": -94.7,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/286704086",
+        "name": "Food Corporation Godown's",
+        "tags": {},
+        "center": [
+          75.93514,
+          14.45705
+        ],
+        "stats": {
+          "lenM": 417.8,
+          "widM": 155.7,
+          "angRad": -1.126,
+          "angDeg": -64.5,
+          "verts": 11
+        }
+      },
+      {
+        "osmId": "way/611985719",
+        "name": "Davanagere City Corporation Stadium",
+        "tags": {
+          "leisure": "stadium"
+        },
+        "center": [
+          75.91903,
+          14.45531
+        ],
+        "stats": {
+          "lenM": 234.9,
+          "widM": 156,
+          "angRad": 1.805,
+          "angDeg": 103.4,
+          "verts": 18
+        }
+      },
+      {
+        "osmId": "way/1314991995",
+        "name": "Davanagere City Municipal Corporation Zone 1 Office Compound",
+        "tags": {},
+        "center": [
+          75.9095,
+          14.48218
+        ],
+        "stats": {
+          "lenM": 57.5,
+          "widM": 19.5,
+          "angRad": 1.389,
+          "angDeg": 79.6,
+          "verts": 4
+        }
+      }
+    ],
+    "durgambika": [
+      {
+        "osmId": "node/3127517163",
+        "name": "Durgambika Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.92937,
+          14.4501
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/5360704238",
+        "name": "Durgambika Temple",
+        "tags": {},
+        "center": [
+          75.92939,
+          14.44994
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133480865",
+        "name": "Sri Durgambika Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.9171,
+          14.47509
+        ],
+        "stats": {
+          "lenM": 17.1,
+          "widM": 15.1,
+          "angRad": -1.671,
+          "angDeg": -95.8,
+          "verts": 4
+        }
+      }
+    ],
+    "eshwar": [
+      {
+        "osmId": "node/1789374534",
+        "name": "Shaneshwara Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.9205,
+          14.4518
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1822746318",
+        "name": "Vishwaradhya Cancer Hospital",
+        "tags": {
+          "amenity": "hospital"
+        },
+        "center": [
+          75.9625,
+          14.43222
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1839770758",
+        "name": "Lingeshwara Swamy Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.92498,
+          14.46667
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459137077",
+        "name": "Shiva Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.89837,
+          14.4404
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459196154",
+        "name": "Kalleshwara Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.89783,
+          14.4407
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459196300",
+        "name": "Venkateshwara Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.91302,
+          14.4501
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459398516",
+        "name": "Shiva Parvathi Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.91781,
+          14.43945
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459481812",
+        "name": "Murga Veerashiva Hostel",
+        "tags": {},
+        "center": [
+          75.92116,
+          14.46226
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459655796",
+        "name": "Maheshwara Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.89956,
+          14.45553
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459798105",
+        "name": "Shivali Talkies",
+        "tags": {},
+        "center": [
+          75.91108,
+          14.47312
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/4270222491",
+        "name": "Kottureshwara Benne Dose Hotel",
+        "tags": {
+          "amenity": "fast_food"
+        },
+        "center": [
+          75.91527,
+          14.45369
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/4270282589",
+        "name": "Chamundeshwari Theater",
+        "tags": {
+          "amenity": "cinema"
+        },
+        "center": [
+          75.92905,
+          14.45265
+        ],
+        "stats": null
+      }
+    ],
+    "anjaneya": [
+      {
+        "osmId": "node/1789377053",
+        "name": "Hanuman - Saibaba Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.91898,
+          14.45291
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/1822638311",
+        "name": "Shamanuru Anjaneya Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.89845,
+          14.44065
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2459798080",
+        "name": "Vidyanagara Anjaneya Temple",
+        "tags": {},
+        "center": [
+          75.91812,
+          14.43885
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/2460787911",
+        "name": "Anjaneya Layout",
+        "tags": {},
+        "center": [
+          75.91616,
+          14.45138
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133243642",
+        "name": "Anjaneya Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.91076,
+          14.44876
+        ],
+        "stats": {
+          "lenM": 56.9,
+          "widM": 17,
+          "angRad": -0.096,
+          "angDeg": -5.5,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/133480876",
+        "name": "Sri Hanuman Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.91721,
+          14.47483
+        ],
+        "stats": {
+          "lenM": 17.6,
+          "widM": 6.6,
+          "angRad": 1.39,
+          "angDeg": 79.6,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/283353123",
+        "name": "Sanjeevini Anjaneya Temple",
+        "tags": {
+          "amenity": "place_of_worship",
+          "building": "yes"
+        },
+        "center": [
+          75.92426,
+          14.43839
+        ],
+        "stats": {
+          "lenM": 67.5,
+          "widM": 24.8,
+          "angRad": -0.241,
+          "angDeg": -13.8,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/378286064",
+        "name": "Anjaneya Mills",
+        "tags": {},
+        "center": [
+          75.96367,
+          14.42743
+        ],
+        "stats": {
+          "lenM": 264.3,
+          "widM": 211.6,
+          "angRad": 0.118,
+          "angDeg": 6.8,
+          "verts": 6
+        }
+      }
+    ],
+    "jaintemple": [
+      {
+        "osmId": "node/3517047571",
+        "name": "Jain Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.9536,
+          14.4395
+        ],
+        "stats": null
+      }
+    ],
+    "ssmall": [
+      {
+        "osmId": "node/4887391270",
+        "name": "Mallikarjuna Motors",
+        "tags": {
+          "shop": "motorcycle"
+        },
+        "center": [
+          75.90051,
+          14.47108
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/5749715123",
+        "name": "S S Mall",
+        "tags": {
+          "shop": "mall"
+        },
+        "center": [
+          75.90565,
+          14.45504
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/7566600694",
+        "name": "Mallige Health Care Centre",
+        "tags": {
+          "amenity": "clinic"
+        },
+        "center": [
+          75.91407,
+          14.45936
+        ],
+        "stats": null
+      }
+    ],
+    "ksrtc": [
+      {
+        "osmId": "node/3881687161",
+        "name": "SRE Ananth Group Bus Station",
+        "tags": {
+          "amenity": "bus_station"
+        },
+        "center": [
+          75.92478,
+          14.4653
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/12314058636",
+        "name": "KSRTC Jagalur-Bethur Road Station",
+        "tags": {
+          "amenity": "bus_station"
+        },
+        "center": [
+          75.93146,
+          14.4807
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133132326",
+        "name": "Old Bus Stand",
+        "tags": {
+          "amenity": "bus_station",
+          "building": "public"
+        },
+        "center": [
+          75.92259,
+          14.46713
+        ],
+        "stats": {
+          "lenM": 197.6,
+          "widM": 32.7,
+          "angRad": -0.216,
+          "angDeg": -12.4,
+          "verts": 9
+        }
+      },
+      {
+        "osmId": "way/265736340",
+        "name": "KSRTC Davanagere Bus Depot no 1",
+        "tags": {},
+        "center": [
+          75.9289,
+          14.45967
+        ],
+        "stats": {
+          "lenM": 157.1,
+          "widM": 85.5,
+          "angRad": 0.064,
+          "angDeg": 3.7,
+          "verts": 7
+        }
+      },
+      {
+        "osmId": "way/917360879",
+        "name": "KSRTC Bus Depot No 2",
+        "tags": {},
+        "center": [
+          75.92908,
+          14.46034
+        ],
+        "stats": {
+          "lenM": 167.5,
+          "widM": 40,
+          "angRad": 0.062,
+          "angDeg": 3.5,
+          "verts": 8
+        }
+      }
+    ],
+    "cghospital": [
+      {
+        "osmId": "node/1472217311",
+        "name": "Chigateri General Hospital",
+        "tags": {
+          "amenity": "hospital"
+        },
+        "center": [
+          75.9169,
+          14.45737
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/6885045714",
+        "name": "Chigateri District Hospital Blood Bank",
+        "tags": {
+          "amenity": "blood_bank"
+        },
+        "center": [
+          75.91585,
+          14.45707
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133760247",
+        "name": "Chigateri Government General Hospital",
+        "tags": {},
+        "center": [
+          75.91671,
+          14.45719
+        ],
+        "stats": {
+          "lenM": 453.4,
+          "widM": 248.4,
+          "angRad": 0.261,
+          "angDeg": 15,
+          "verts": 4
+        }
+      },
+      {
+        "osmId": "way/238359463",
+        "name": "Chigateri Government District Hospital",
+        "tags": {
+          "amenity": "hospital",
+          "building": "yes"
+        },
+        "center": [
+          75.91562,
+          14.45698
+        ],
+        "stats": {
+          "lenM": 151.5,
+          "widM": 109.7,
+          "angRad": -2.863,
+          "angDeg": -164.1,
+          "verts": 4
+        }
+      }
+    ],
+    "bapujihospital": [
+      {
+        "osmId": "node/2459798082",
+        "name": "Bapuji Hospital",
+        "tags": {},
+        "center": [
+          75.92005,
+          14.45678
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/6885045781",
+        "name": "Bapuji Hospital Blood Bank",
+        "tags": {
+          "amenity": "blood_bank"
+        },
+        "center": [
+          75.91706,
+          14.45526
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/8188037653",
+        "name": "Bapuji Hospital",
+        "tags": {
+          "amenity": "hospital"
+        },
+        "center": [
+          75.91767,
+          14.45596
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133125087",
+        "name": "Bapuji Hospital",
+        "tags": {
+          "amenity": "hospital"
+        },
+        "center": [
+          75.91737,
+          14.45504
+        ],
+        "stats": {
+          "lenM": 184.9,
+          "widM": 164.7,
+          "angRad": -1.321,
+          "angDeg": -75.7,
+          "verts": 6
+        }
+      },
+      {
+        "osmId": "way/166784000",
+        "name": "Bapuji Hospital Road",
+        "tags": {},
+        "center": [
+          75.91736,
+          14.45617
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/166785351",
+        "name": "Bapuji Hospital Road",
+        "tags": {},
+        "center": [
+          75.91984,
+          14.45675
+        ],
+        "stats": null
+      }
+    ],
+    "ssims": [
+      {
+        "osmId": "node/2459798089",
+        "name": "SS Hospital Stop",
+        "tags": {},
+        "center": [
+          75.94089,
+          14.43332
+        ],
+        "stats": null
+      }
+    ],
+    "ubdt": [
+      {
+        "osmId": "node/1472219410",
+        "name": "UBDT College of Engineering",
+        "tags": {
+          "amenity": "university"
+        },
+        "center": [
+          75.91795,
+          14.45252
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/6608994738",
+        "name": "UBDT College Girls Hostel",
+        "tags": {},
+        "center": [
+          75.91543,
+          14.44411
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133125254",
+        "name": "UBDT Ground",
+        "tags": {
+          "leisure": "recreation_ground"
+        },
+        "center": [
+          75.9196,
+          14.45276
+        ],
+        "stats": {
+          "lenM": 177.8,
+          "widM": 116.7,
+          "angRad": -1.354,
+          "angDeg": -77.6,
+          "verts": 6
+        }
+      },
+      {
+        "osmId": "way/133132541",
+        "name": "UBDT Boys Hostel",
+        "tags": {
+          "amenity": "college"
+        },
+        "center": [
+          75.91603,
+          14.44924
+        ],
+        "stats": {
+          "lenM": 172.2,
+          "widM": 98.1,
+          "angRad": 1.814,
+          "angDeg": 103.9,
+          "verts": 4
+        }
+      }
+    ],
+    "avk": [
+      {
+        "osmId": "way/132998200",
+        "name": "AVK College Road",
+        "tags": {},
+        "center": [
+          75.91817,
+          14.46211
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/133167479",
+        "name": "AVK Women's College",
+        "tags": {
+          "building": "college",
+          "levels": "2"
+        },
+        "center": [
+          75.91875,
+          14.46255
+        ],
+        "stats": {
+          "lenM": 97.9,
+          "widM": 92.6,
+          "angRad": 0.251,
+          "angDeg": 14.4,
+          "verts": 5
+        }
+      },
+      {
+        "osmId": "way/403031133",
+        "name": "AVK College Road",
+        "tags": {},
+        "center": [
+          75.91972,
+          14.45605
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/1468692222",
+        "name": "AVK College Road",
+        "tags": {},
+        "center": [
+          75.91992,
+          14.45524
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/1468692223",
+        "name": "AVK College Road",
+        "tags": {},
+        "center": [
+          75.91994,
+          14.45536
+        ],
+        "stats": null
+      }
+    ],
+    "tvstation": [
+      {
+        "osmId": "node/2459798088",
+        "name": "TV Station",
+        "tags": {},
+        "center": [
+          75.92629,
+          14.43118
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/55625610",
+        "name": "Lokikere Road",
+        "tags": {},
+        "center": [
+          75.92423,
+          14.43209
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/132997457",
+        "name": "Kundavada Lake",
+        "tags": {
+          "natural": "water"
+        },
+        "center": [
+          75.89,
+          14.45546
+        ],
+        "stats": {
+          "lenM": 1342.3,
+          "widM": 1237.6,
+          "angRad": -1.047,
+          "angDeg": -60,
+          "verts": 57
+        }
+      },
+      {
+        "osmId": "way/134007767",
+        "name": "Baati Kere",
+        "tags": {
+          "natural": "water"
+        },
+        "center": [
+          75.87099,
+          14.47269
+        ],
+        "stats": {
+          "lenM": 1944.3,
+          "widM": 838.3,
+          "angRad": -0.948,
+          "angDeg": -54.3,
+          "verts": 32
+        }
+      },
+      {
+        "osmId": "way/167320261",
+        "name": "Lokikere Road",
+        "tags": {},
+        "center": [
+          75.92755,
+          14.43053
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/167320298",
+        "name": "Lokikere Road",
+        "tags": {},
+        "center": [
+          75.92867,
+          14.4296
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/169409410",
+        "name": "Naganur Lake",
+        "tags": {
+          "natural": "water"
+        },
+        "center": [
+          75.90965,
+          14.4135
+        ],
+        "stats": {
+          "lenM": 517.2,
+          "widM": 867,
+          "angRad": -0.119,
+          "angDeg": -6.8,
+          "verts": 65
+        }
+      },
+      {
+        "osmId": "way/238357912",
+        "name": "Avaragere Kere",
+        "tags": {
+          "natural": "water"
+        },
+        "center": [
+          75.95451,
+          14.42969
+        ],
+        "stats": {
+          "lenM": 1187.7,
+          "widM": 766,
+          "angRad": 2.022,
+          "angDeg": 115.8,
+          "verts": 23
+        }
+      },
+      {
+        "osmId": "way/464096652",
+        "name": "Lokikere Road",
+        "tags": {},
+        "center": [
+          75.93059,
+          14.42233
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/464096653",
+        "name": "Lokikere Road",
+        "tags": {},
+        "center": [
+          75.93077,
+          14.41937
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/464128650",
+        "name": "Lokikere Road",
+        "tags": {},
+        "center": [
+          75.92993,
+          14.41058
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "way/1273247757",
+        "name": "Lokikere Road",
+        "tags": {},
+        "center": [
+          75.92965,
+          14.42714
+        ],
+        "stats": null
+      }
+    ],
+    "saibaba": [
+      {
+        "osmId": "node/1789377053",
+        "name": "Hanuman - Saibaba Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.91898,
+          14.45291
+        ],
+        "stats": null
+      },
+      {
+        "osmId": "node/5749729480",
+        "name": "Shirdi Sai Baba Temple",
+        "tags": {
+          "amenity": "place_of_worship"
+        },
+        "center": [
+          75.91006,
+          14.45824
+        ],
+        "stats": null
+      }
+    ]
+  }
+}

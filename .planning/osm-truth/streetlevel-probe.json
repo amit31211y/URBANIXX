@@ -1,0 +1,141 @@
+[
+  {
+    "name": "District Stadium",
+    "lat": 14.45519,
+    "lng": 75.91909,
+    "kartaview": {
+      "error": "fetch failed"
+    },
+    "wikimediaGeo": []
+  },
+  {
+    "name": "Jayadeva Circle",
+    "lat": 14.4633,
+    "lng": 75.9212,
+    "kartaview": {
+      "error": "fetch failed"
+    },
+    "wikimediaGeo": [
+      {
+        "pageid": 113938367,
+        "ns": 6,
+        "title": "File:Davanagerecc.jpg",
+        "lat": 14.466576,
+        "lon": 75.919854,
+        "dist": 392,
+        "primary": ""
+      },
+      {
+        "pageid": 68538587,
+        "ns": 6,
+        "title": "File:Vishwamanava Exp. (38746273691).jpg",
+        "lat": 14.468248,
+        "lon": 75.919808,
+        "dist": 570.2,
+        "primary": ""
+      }
+    ]
+  },
+  {
+    "name": "Railway Station",
+    "lat": 14.46798,
+    "lng": 75.91957,
+    "kartaview": {
+      "error": "fetch failed"
+    },
+    "wikimediaGeo": [
+      {
+        "pageid": 68538587,
+        "ns": 6,
+        "title": "File:Vishwamanava Exp. (38746273691).jpg",
+        "lat": 14.468248,
+        "lon": 75.919808,
+        "dist": 39.3,
+        "primary": ""
+      },
+      {
+        "pageid": 113938367,
+        "ns": 6,
+        "title": "File:Davanagerecc.jpg",
+        "lat": 14.466576,
+        "lon": 75.919854,
+        "dist": 159.1,
+        "primary": ""
+      },
+      {
+        "pageid": 24955985,
+        "ns": 6,
+        "title": "File:My work praveen.JPG",
+        "lat": 14.468318055556,
+        "lon": 75.911516388889,
+        "dist": 867.9,
+        "primary": ""
+      },
+      {
+        "pageid": 24960082,
+        "ns": 6,
+        "title": "File:My work231.JPG",
+        "lat": 14.468316388889,
+        "lon": 75.911453055556,
+        "dist": 874.7,
+        "primary": ""
+      },
+      {
+        "pageid": 24960462,
+        "ns": 6,
+        "title": "File:My work 213.JPG",
+        "lat": 14.468286388889,
+        "lon": 75.911446388889,
+        "dist": 875.3,
+        "primary": ""
+      }
+    ]
+  },
+  {
+    "name": "BIET College",
+    "lat": 14.44412,
+    "lng": 75.90371,
+    "kartaview": {
+      "error": "fetch failed"
+    },
+    "wikimediaGeo": [
+      {
+        "pageid": 53591929,
+        "ns": 6,
+        "title": "File:Rakshanda Friends.jpg",
+        "lat": 14.45001,
+        "lon": 75.90435,
+        "dist": 658.6,
+        "primary": ""
+      },
+      {
+        "pageid": 22670671,
+        "ns": 6,
+        "title": "File:Shaamanur.jpg",
+        "lat": 14.438379993639,
+        "lon": 75.905775502306,
+        "dist": 675.9,
+        "primary": ""
+      }
+    ]
+  },
+  {
+    "name": "Glass House",
+    "lat": 14.4495,
+    "lng": 75.89403,
+    "kartaview": {
+      "error": "fetch failed"
+    },
+    "wikimediaGeo": [
+      {
+        "pageid": 101750525,
+        "ns": 6,
+        "title": "File:Kundawada Kere(Lake) Davanagere.jpg",
+        "lat": 14.44974,
+        "lon": 75.8928,
+        "dist": 135.1,
+        "primary": ""
+      }
+    ]
+  }
+]

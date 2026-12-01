@@ -1,0 +1,144 @@
+{
+  "buses": [
+    {
+      "id": "bus-photo-1",
+      "localUrl": "/real-media/fleet/ksrtc-city-bus-1.png",
+      "title": "KSRTC Karnataka SARIGE Buses(Eicher and Ashok Leyland)",
+      "author": "Arhan Jain",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:KSRTC_Karnataka_SARIGE_Buses(Eicher_and_Ashok_Leyland).png",
+      "bytes": 810762
+    },
+    {
+      "id": "bus-photo-2",
+      "localUrl": "/real-media/fleet/ksrtc-city-bus-2.png",
+      "title": "Karnataka Sarige BSVI ashok leyland bus",
+      "author": "Arhan Jain",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Karnataka_Sarige_BSVI_ashok_leyland_bus.png",
+      "bytes": 487565
+    },
+    {
+      "id": "bus-photo-3",
+      "localUrl": "/real-media/fleet/ksrtc-city-bus-3.png",
+      "title": "KSRTC Gramantara Sarige",
+      "author": "Shaymmm",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:KSRTC_Gramantara_Sarige.png",
+      "bytes": 626175
+    },
+    {
+      "id": "bus-photo-4",
+      "localUrl": "/real-media/fleet/ksrtc-city-bus-4.jpg",
+      "title": "KSRTC Jnnurm green city bus at M G Road in Mangalore",
+      "author": "Aviator423",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:KSRTC_Jnnurm_green_city_bus_at_M_G_Road_in_Mangalore.jpg",
+      "bytes": 119700
+    }
+  ],
+  "ambulances": [
+    {
+      "id": "amb-photo-1",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-1.jpg",
+      "title": "The 108 Ambulance",
+      "author": "UY Scuti",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:The_108_Ambulance.jpg",
+      "bytes": 206236
+    },
+    {
+      "id": "amb-photo-2",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-2.jpg",
+      "title": "Health for All Ambulance AP",
+      "author": "YVSREDDY",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Health_for_All_Ambulance_AP.jpg",
+      "bytes": 184527
+    },
+    {
+      "id": "amb-photo-3",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-3.jpg",
+      "title": "Force Traveller Kuoni ambulance, 2008",
+      "author": "Bahnfrend",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Force_Traveller_Kuoni_ambulance,_2008.JPG",
+      "bytes": 158017
+    },
+    {
+      "id": "amb-photo-4",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-4.jpg",
+      "title": "Ambulance - Force Motors - Traveller - Kolkata 2015-02-06 5789",
+      "author": "Biswarup Ganguly",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ambulance_-_Force_Motors_-_Traveller_-_Kolkata_2015-02-06_5789.JPG",
+      "bytes": 216734
+    },
+    {
+      "id": "amb-photo-5",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-5.jpg",
+      "title": "Ambulance - Force Motors - Traveller - Kolkata 2015-02-06 5788",
+      "author": "Biswarup Ganguly",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ambulance_-_Force_Motors_-_Traveller_-_Kolkata_2015-02-06_5788.JPG",
+      "bytes": 186911
+    },
+    {
+      "id": "amb-photo-6",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-6.jpg",
+      "title": "Ambulance parked in RGMH",
+      "author": "Smartshiva1988",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ambulance_parked_in_RGMH.jpg",
+      "bytes": 62145
+    },
+    {
+      "id": "amb-photo-7",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-7.jpg",
+      "title": "Ambulance used by Narayana Health Group, India",
+      "author": "Narenfox",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ambulance_used_by_Narayana_Health_Group,_India.jpg",
+      "bytes": 234151
+    },
+    {
+      "id": "amb-photo-8",
+      "localUrl": "/real-media/fleet/indian-108-ambulance-8.jpg",
+      "title": "AIIMS Bhopal Ambulance",
+      "author": "Suyash Dwivedi",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:AIIMS_Bhopal_Ambulance.jpg",
+      "bytes": 171913
+    }
+  ],
+  "emblems": [
+    {
+      "id": "emblem-biet",
+      "url": "https://www.bietdvg.edu/biet-logo.png",
+      "out": "emblem-biet.png",
+      "sourceUrl": "https://www.bietdvg.edu/",
+      "label": "Official Logo · BIET Davangere",
+      "localUrl": "/real-media/landmarks/emblem-biet.png",
+      "bytes": 67700,
+      "contentType": "image/png"
+    },
+    {
+      "id": "emblem-dvguniv",
+      "url": "https://davangereuniversity.ac.in/wp-content/uploads/2024/10/DU-Logo-U1-2-800x124.png",
+      "out": "emblem-dvguniv.png",
+      "sourceUrl": "https://davangereuniversity.ac.in/",
+      "label": "Official Emblem · Davangere University",
+      "localUrl": "/real-media/landmarks/emblem-dvguniv.png",
+      "bytes": 59538,
+      "contentType": "image/png"
+    },
+    {
+      "id": "emblem-ksrtc",
+      "localUrl": "/real-media/landmarks/emblem-ksrtc.png",
+      "label": "Official Emblem · KSRTC Karnataka",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Karnataka_State_Road_Transport_Corporation_(KSRTC)_logo.png",
+      "bytes": 63183,
+      "contentType": "image/png"
+    }
+  ]
+}

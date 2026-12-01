@@ -1,0 +1,98 @@
+{
+  "glasshouse": {
+    "localPath": "/real-media/landmarks/glasshouse.jpg",
+    "commonsTitle": "File:HBPA N 1107 Davanagere Glass House.jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:HBPA_N_1107_Davanagere_Glass_House.jpg",
+    "author": "VasuVR",
+    "license": "CC BY-SA 4.0",
+    "bytes": 192488
+  },
+  "kundavada": {
+    "localPath": "/real-media/landmarks/kundavada-lake.jpg",
+    "commonsTitle": "File:Kundawada Kere(Lake) Davanagere.jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kundawada_Kere(Lake)_Davanagere.jpg",
+    "author": "2ganesh",
+    "license": "CC BY-SA 4.0",
+    "bytes": 92440
+  },
+  "palike": {
+    "localPath": "/real-media/landmarks/palike-hq.jpg",
+    "commonsTitle": "File:Davanagerecc.jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Davanagerecc.jpg",
+    "author": "Irrigator",
+    "license": "CC BY-SA 4.0",
+    "bytes": 173381
+  },
+  "railway": {
+    "localPath": "/real-media/landmarks/railway-station.jpg",
+    "commonsTitle": "File:Vishwamanava Exp. (38746273691).jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vishwamanava_Exp._(38746273691).jpg",
+    "author": "Belur Ashok from Secunderabad, India",
+    "license": "CC BY 2.0",
+    "bytes": 303240
+  },
+  "bennedosa": {
+    "localPath": "/real-media/landmarks/benne-dosa.jpg",
+    "commonsTitle": "File:Bennedose.jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Bennedose.jpg",
+    "author": "Prasannare at en.wikipedia",
+    "license": "CC BY 3.0",
+    "bytes": 154850
+  },
+  "gmit": {
+    "localPath": "/real-media/landmarks/gmit-campus.jpg",
+    "commonsTitle": "File:College Front View.jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:College_Front_View.jpg",
+    "author": "GMIT",
+    "license": "CC BY-SA 3.0",
+    "bytes": 229105
+  },
+  "shantisagar": {
+    "localPath": "/real-media/landmarks/shanti-sagar.jpg",
+    "commonsTitle": "File:View of Shanthi Sagar (Soole Kere) ಸೂಳೆ ಕೆರೆ near channagiri,davengere karnataka.JPG",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:View_of_Shanthi_Sagar_(Soole_Kere)_%E0%B2%B8%E0%B3%82%E0%B2%B3%E0%B3%86_%E0%B2%95%E0%B3%86%E0%B2%B0%E0%B3%86_near_channagiri,davengere_karnataka.JPG",
+    "author": "Siddarth.P.Raj",
+    "license": "CC BY-SA 3.0",
+    "bytes": 216454
+  },
+  "durgambika": {
+    "localPath": "/real-media/landmarks/durgambika-square.jpg",
+    "commonsTitle": "File:Chhtrapati Shivaji Statue Davangere.jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chhtrapati_Shivaji_Statue_Davangere.jpg",
+    "author": "Suchitmore",
+    "license": "CC BY-SA 4.0",
+    "bytes": 116250
+  },
+  "ksrtc_bus": {
+    "localPath": "/real-media/landmarks/davangere-bus.jpg",
+    "commonsTitle": "File:A blue tata bus, India (2009).jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:A_blue_tata_bus,_India_(2009).jpg",
+    "author": "Dushan7k",
+    "license": "CC BY-SA 4.0",
+    "bytes": 325542
+  },
+  "emblem_karnataka": {
+    "localPath": "/real-media/landmarks/emblem-karnataka.png",
+    "commonsTitle": "File:Seal of Karnataka.svg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seal_of_Karnataka.svg",
+    "author": "Government of Karnataka",
+    "license": "Public domain",
+    "bytes": 88861
+  },
+  "emblem_gmu": {
+    "localPath": "/real-media/landmarks/emblem-gmu.png",
+    "commonsTitle": "File:Gmu dvg.png",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gmu_dvg.png",
+    "author": "GM University",
+    "license": "CC0",
+    "bytes": 76688
+  },
+  "emblem_indian_railways": {
+    "localPath": "/real-media/landmarks/emblem-indian-railways.png",
+    "commonsTitle": "File:Indian Railways.svg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Indian_Railways_(acronym_wordmark).svg",
+    "author": "This file is created by Sbb1413. All files created by him are released under the {{CC-BY 4.0}} licen",
+    "license": "CC0",
+    "bytes": 3641
+  }
+}

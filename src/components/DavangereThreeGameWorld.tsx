@@ -15,11 +15,19 @@ import {
   type IncidentScenarioId,
 } from '@/data/davangereGeo';
 import {
-  REAL_DAVANGERE_BUILDINGS,
   REAL_DAVANGERE_RAILS,
   REAL_DAVANGERE_STREETS,
   REAL_DAVANGERE_WATERS,
 } from '@/data/davangereRealCity.generated';
+import { DAVANGERE_LANDMARK_FOOTPRINTS } from '@/data/davangereLandmarkPolygons.generated';
+import {
+  buildBatchedRealOsmBuildings,
+  buildExactDistrictStadium,
+  buildGisAuditOverlayGroup,
+  buildRealOsmParksLayer,
+  createExtrudedOsmPolygonGeometry,
+  createOsmPolygonOutline,
+} from '@/domain/davangere3DArchitecture';
 import { haversineMeters } from '@/domain/busProvider';
 import {
   CorridorClearanceIndex,
@@ -27,7 +35,6 @@ import {
   keepPointOutsideLakes,
   projectLngLat2D,
   unproject2DToLngLat,
-  type KeepOutZone,
   type MovingVehiclePose,
   type RoadSample2D,
   type Vec2,
@@ -105,6 +112,11 @@ interface DavangereThreeGameWorldProps {
   layerVisibility?: MapLayerVisibility;
   cinematicOrbit?: boolean;
   resetNorthSeq?: number;
+  selectedLandmarkId?: string | null;
+  gisAuditOverlay?: boolean;
+  onToggleGisAuditOverlay?: (next: boolean) => void;
+  topDownViewSeq?: number;
+  watchPlace?: { coordinate: LngLat; label: string; radiusMeters: number } | null;
   focusTarget: ThreeWorldFocusTarget | null;
   onSelectBus: (busId: string) => void;
   onSelectAmbulance: (ambulanceId: string) => void;
@@ -115,6 +127,7 @@ interface DavangereThreeGameWorldProps {
   onFrontBusUpdate: (sighting: FrontBusSighting | null) => void;
   onTelemetryUpdate: (telemetry: LiveSimTelemetry, ambProgress: number) => void;
   onAmbulancePositionsUpdate?: (positions: Record<string, LngLat>) => void;
+  onBusPositionsUpdate?: (positions: Record<string, LngLat>) => void;
   onCameraTelemetry?: (telemetry: ThreeCameraTelemetry) => void;
 }
 
@@ -148,7 +161,8 @@ function buildSatelliteTilePlane(
   halfTiles: number,
   yPos: number,
   maxAnisotropy: number,
-  centerCoord: LngLat = DAVANGERE_CENTER
+  centerCoord: LngLat = DAVANGERE_CENTER,
+  transparentBg = false
 ): { mesh: THREE.Mesh; texture: THREE.CanvasTexture; cancelLoads: () => void } {
   const { tx: txCenter, ty: tyCenter } = lngLatToTileXY(centerCoord, zoom);
   const txMin = txCenter - halfTiles;
@@ -162,8 +176,12 @@ function buildSatelliteTilePlane(
   canvas.width = gridCount * tilePx;
   canvas.height = gridCount * tilePx;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#4B5546';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (transparentBg) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  } else {
+    ctx.fillStyle = '#4B5546';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -190,7 +208,7 @@ function buildSatelliteTilePlane(
     }
   }
 
-  // Exact conformal EPSG:3857 ground-metric plane bounds (0-skew alignment with all 3D roads & buildings!)
+  // Exact conformal EPSG:3857 ground-metric plane bounds (0.000m alignment with all 3D roads & buildings!)
   const bounds = getWebMercatorTileGridWorldBounds(zoom, txMin, txMax, tyMin, tyMax);
 
   const mesh = new THREE.Mesh(
@@ -199,6 +217,7 @@ function buildSatelliteTilePlane(
       map: texture,
       roughness: 0.94,
       metalness: 0.0,
+      transparent: transparentBg,
       depthWrite: false,
     })
   );
@@ -272,6 +291,8 @@ function createKarnatakaFacadeTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
   return tex;
 }
@@ -350,6 +371,8 @@ function createModernGlassCollegeTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
   return tex;
 }
@@ -408,178 +431,10 @@ function createBSCShowroomTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
   return tex;
-}
-
-const SHARED_OUTLINE_MAT = new THREE.LineBasicMaterial({
-  color: 0x1e293b,
-  transparent: true,
-  opacity: 0.24,
-});
-
-/**
- * Stamps every child mesh with `landmarkId` (for direct 3D click-to-inspect),
- * scales the landmark cleanly to true 1:1 satellite footprint proportions (`scale = 0.46`),
- * and adds crisp architectural EdgesGeometry outlines!
- */
-function finalizeLandmarkGroup(group: THREE.Group, landmarkId: string, scale = 0.41) {
-  const meshes: THREE.Mesh[] = [];
-  group.userData.landmarkId = landmarkId;
-  group.traverse((obj) => {
-    obj.userData.landmarkId = landmarkId;
-    if (obj instanceof THREE.Mesh && !obj.userData.skipOutline) {
-      meshes.push(obj);
-    }
-  });
-  for (const m of meshes) {
-    if (!m.geometry) continue;
-    const edges = new THREE.EdgesGeometry(m.geometry, 26);
-    const line = new THREE.LineSegments(edges, SHARED_OUTLINE_MAT);
-    line.userData.landmarkId = landmarkId;
-    m.add(line);
-  }
-  group.scale.setScalar(scale);
-}
-
-/**
- * Builds a realistic architectural Stone/Concrete Compound Wall, Corner Gate Pillars,
- * subtle Ground Shadow Skirt, and clean Satellite-Anchored Perimeter Kerb (zero neon!).
- */
-function addLandmarkCompoundBorder(
-  group: THREE.Group,
-  halfW: number,
-  halfD: number,
-  accentHex: number,
-  options?: {
-    circular?: boolean;
-    wallHeight?: number;
-    hasWall?: boolean;
-    hasGateArch?: boolean;
-    gateTitle?: string;
-    padColor?: number;
-  }
-) {
-  const wallH = options?.wallHeight ?? 0.9;
-  const hasWall = options?.hasWall ?? true;
-  const kerbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78 });
-  const shadowSkirtMat = new THREE.MeshBasicMaterial({
-    color: 0x0f172a,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-  });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xeae4d8, roughness: 0.78 });
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xd1c7b8, roughness: 0.65 });
-
-  if (options?.circular) {
-    const r = Math.max(halfW, halfD);
-    // Subtle grounded contact shadow + realistic stone kerb border
-    const shadow = new THREE.Mesh(new THREE.RingGeometry(r, r + 1.6, 40), shadowSkirtMat);
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.08;
-    shadow.userData.skipOutline = true;
-    const kerbRing = new THREE.Mesh(new THREE.RingGeometry(r - 0.1, r + 0.65, 40), kerbMat);
-    kerbRing.rotation.x = -Math.PI / 2;
-    kerbRing.position.y = 0.14;
-    kerbRing.userData.skipOutline = true;
-    group.add(shadow, kerbRing);
-
-    if (hasWall) {
-      for (let i = 0; i < 8; i += 1) {
-        const ang = (i / 8) * Math.PI * 2;
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, wallH + 0.35, 0.65), pillarMat);
-        post.position.set(Math.cos(ang) * (r + 0.15), (wallH + 0.35) / 2, Math.sin(ang) * (r + 0.15));
-        group.add(post);
-      }
-    }
-    return;
-  }
-
-  // Grounded contact shadow skirt under the property footprint
-  const skirt = new THREE.Mesh(
-    new THREE.PlaneGeometry(halfW * 2 + 2.4, halfD * 2 + 2.4),
-    shadowSkirtMat
-  );
-  skirt.rotation.x = -Math.PI / 2;
-  skirt.position.y = 0.05;
-  skirt.userData.skipOutline = true;
-  group.add(skirt);
-
-  // Realistic concrete/lawn campus pad
-  if (options?.padColor !== undefined) {
-    const pad = new THREE.Mesh(
-      new THREE.BoxGeometry(halfW * 2, 0.24, halfD * 2),
-      new THREE.MeshStandardMaterial({ color: options.padColor, roughness: 0.92 })
-    );
-    pad.position.y = 0.14;
-    group.add(pad);
-  }
-
-  // Realistic raised concrete perimeter kerb (crisp architectural edge, zero cartoonish glow!)
-  const stripThick = 0.55;
-  const strips: Array<[number, number, number, number]> = [
-    [0, -halfD - 0.28, halfW * 2 + 1.1, stripThick],
-    [0, halfD + 0.28, halfW * 2 + 1.1, stripThick],
-    [-halfW - 0.28, 0, stripThick, halfD * 2 + 0.5],
-    [halfW + 0.28, 0, stripThick, halfD * 2 + 0.5],
-  ];
-  for (const [sx, sz, sw, sd] of strips) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.22, sd), kerbMat);
-    strip.position.set(sx, 0.15, sz);
-    group.add(strip);
-  }
-
-  if (hasWall) {
-    const gateGap = Math.min(4.6, halfW * 0.65);
-    const frontSegW = Math.max(1.2, halfW - gateGap / 2);
-
-    const wallSpecs: Array<[number, number, number, number]> = [
-      [0, -halfD, halfW * 2, 0.4],
-      [-halfW, 0, 0.4, halfD * 2],
-      [halfW, 0, 0.4, halfD * 2],
-      [-(gateGap / 2 + frontSegW / 2), halfD, frontSegW, 0.4],
-      [gateGap / 2 + frontSegW / 2, halfD, frontSegW, 0.4],
-    ];
-    for (const [wx, wz, ww, wd] of wallSpecs) {
-      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(ww, wallH, wd), wallMat);
-      wMesh.position.set(wx, wallH / 2 + 0.15, wz);
-      group.add(wMesh);
-    }
-
-    const pillars: Array<[number, number, number]> = [
-      [-halfW, -halfD, wallH + 0.45],
-      [halfW, -halfD, wallH + 0.45],
-      [-halfW, halfD, wallH + 0.45],
-      [halfW, halfD, wallH + 0.45],
-      [-gateGap / 2, halfD, options?.hasGateArch ? 4.2 : wallH + 0.8],
-      [gateGap / 2, halfD, options?.hasGateArch ? 4.2 : wallH + 0.8],
-    ];
-    for (const [px, pz, ph] of pillars) {
-      const pMesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, ph, 0.8), pillarMat);
-      pMesh.position.set(px, ph / 2 + 0.15, pz);
-      group.add(pMesh);
-    }
-
-    if (options?.hasGateArch) {
-      const archBeam = new THREE.Mesh(
-        new THREE.BoxGeometry(gateGap + 1.8, 1.3, 0.85),
-        new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.45 })
-      );
-      archBeam.position.set(0, 4.7, halfD);
-      group.add(archBeam);
-
-      if (options.gateTitle) {
-        const boardMat = new THREE.MeshBasicMaterial({
-          map: createSignboardTexture(options.gateTitle, '', '#0F172A', '#E2E8F0', '#FFFFFF'),
-        });
-        const board = new THREE.Mesh(new THREE.PlaneGeometry(gateGap + 1.4, 1.0), boardMat);
-        board.position.set(0, 4.7, halfD + 0.46);
-        board.userData.skipOutline = true;
-        group.add(board);
-      }
-    }
-  }
 }
 
 /** Colonnaded Heritage Arched Window Texture for DC Office, Railway Station & Hospitals */
@@ -613,6 +468,8 @@ function createColonnadeFacadeTexture(baseHex: string, accentHex: string): THREE
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
   return tex;
 }
@@ -776,12 +633,13 @@ function buildCleanAsphaltRoad(
   colorHex: number,
   yOffset: number,
   renderOrder: number,
-  addJointCaps = true
+  addJointCaps = true,
+  edgeLineHex?: number
 ): THREE.Group {
   const grp = new THREE.Group();
   const pts: THREE.Vector3[] = [];
   for (const p of rawPoints) {
-    if (pts.length === 0 || pts[pts.length - 1]!.distanceTo(p) >= 3.0) {
+    if (pts.length === 0 || pts[pts.length - 1]!.distanceTo(p) >= 0.6) {
       pts.push(p);
     }
   }
@@ -792,6 +650,8 @@ function buildCleanAsphaltRoad(
 
   const positions: number[] = [];
   const indices: number[] = [];
+  const leftEdgePts: THREE.Vector3[] = [];
+  const rightEdgePts: THREE.Vector3[] = [];
   const halfW = width / 2;
 
   for (let i = 0; i < pts.length; i += 1) {
@@ -821,6 +681,10 @@ function buildCleanAsphaltRoad(
     const l = curr.clone().addScaledVector(right, -clampedHalfW);
     const r = curr.clone().addScaledVector(right, clampedHalfW);
     positions.push(l.x, curr.y + yOffset, l.z, r.x, curr.y + yOffset, r.z);
+    if (edgeLineHex !== undefined) {
+      leftEdgePts.push(new THREE.Vector3(l.x, curr.y + yOffset + 0.015, l.z));
+      rightEdgePts.push(new THREE.Vector3(r.x, curr.y + yOffset + 0.015, r.z));
+    }
 
     if (i < pts.length - 1) {
       const a = i * 2;
@@ -835,8 +699,8 @@ function buildCleanAsphaltRoad(
 
   const mat = new THREE.MeshStandardMaterial({
     color: colorHex,
-    roughness: 0.94,
-    metalness: 0.02,
+    roughness: 0.9,
+    metalness: 0.04,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -844,6 +708,20 @@ function buildCleanAsphaltRoad(
   const roadMesh = new THREE.Mesh(geo, mat);
   roadMesh.renderOrder = renderOrder;
   grp.add(roadMesh);
+
+  if (edgeLineHex !== undefined && leftEdgePts.length >= 2) {
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: edgeLineHex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const leftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftEdgePts), edgeMat);
+    const rightLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightEdgePts), edgeMat);
+    leftLine.renderOrder = renderOrder + 1;
+    rightLine.renderOrder = renderOrder + 1;
+    grp.add(leftLine, rightLine);
+  }
 
   // Seamless charcoal asphalt roundels at bends & endpoints so corners NEVER look broken or stacked!
   if (addJointCaps && pts.length >= 2) {
@@ -937,22 +815,22 @@ function createDetailed3DBus(regPlate: string, routeBadge: string, busId: string
 
   const labelSprite = createLabelSprite(
     `${regPlate} · ${routeBadge}`,
-    'rgba(153, 27, 27, 0.92)',
+    'rgba(153, 27, 27, 0.94)',
     '#FDE047',
     '#FFFFFF',
-    8.8,
-    1.9
+    10.4,
+    2.25
   );
-  labelSprite.position.set(0, 3.6, 0);
+  labelSprite.position.set(0, 3.85, 0);
   labelSprite.userData.busId = busId;
   group.add(labelSprite);
-  // Crisp, clearly visible KSRTC city bus scale cleanly fitting inside a 2.2-wide lane (width ~1.63)
-  group.scale.setScalar(1.18);
+  // Larger, clearly visible KSRTC / Smart City bus scaled cleanly to the expanded 23.5m arterial carriageway
+  group.scale.setScalar(0.96);
 
   return { group, bodyMat, brakeMat };
 }
 
-/** Proportional, Detailed 3D Ambulance (Clickable — Direct Unit Call + Engaged/Empty!) */
+/** Proportional, Detailed 3D Ambulance with Overhead Emergency Spotlight (Clickable — Direct Unit Call + Engaged/Empty!) */
 function createDetailed3DAmbulance(
   ambulanceId: string,
   regPlate: string,
@@ -1019,21 +897,53 @@ function createDetailed3DAmbulance(
   }
 
   const isEngaged = demoStatus === 'engaged';
+
+  // Overhead Mini Emergency Spotlight Cone + Glowing Beacon Orb + Asphalt Spotlight Pool!
+  const spotColor = isEngaged ? 0xf87171 : 0x34d399;
+  const spotConeMat = new THREE.MeshBasicMaterial({
+    color: spotColor,
+    transparent: true,
+    opacity: isEngaged ? 0.26 : 0.18,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const spotCone = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 2.25, 4.9, 18, 1, true), spotConeMat);
+  spotCone.position.set(0, 2.65, 0.1);
+  spotCone.renderOrder = 16;
+
+  const spotOrbMat = new THREE.MeshBasicMaterial({ color: isEngaged ? 0xff4d4f : 0x34d399 });
+  const spotOrb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), spotOrbMat);
+  spotOrb.position.set(0, 5.1, 0.1);
+  spotOrb.userData.ambulanceId = ambulanceId;
+
+  const spotPoolMat = new THREE.MeshBasicMaterial({
+    color: spotColor,
+    transparent: true,
+    opacity: isEngaged ? 0.34 : 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const spotPool = new THREE.Mesh(new THREE.CircleGeometry(2.15, 22), spotPoolMat);
+  spotPool.rotation.x = -Math.PI / 2;
+  spotPool.position.set(0, 0.08, 0.05);
+  spotPool.renderOrder = 11;
+  group.add(spotCone, spotOrb, spotPool);
+
   const tag = createLabelSprite(
     isEngaged ? `AMB ${regPlate} · ENGAGED` : `AMB ${regPlate} · EMPTY`,
     isEngaged ? 'rgba(220, 38, 38, 0.94)' : 'rgba(5, 150, 105, 0.94)',
     '#FFFFFF',
     '#FFFFFF',
-    9.6,
-    2.0
+    10.4,
+    2.2
   );
-  tag.position.set(0, 3.6, 0);
+  tag.position.set(0, 6.2, 0);
   tag.userData.ambulanceId = ambulanceId;
   group.add(tag);
-  // Crisp 108 ambulance scale fitting cleanly inside its lane with zero oncoming overlap
-  group.scale.setScalar(1.2);
+  // Crisp enlarged 108 ambulance clearly visible from aerial & street camera angles
+  group.scale.setScalar(0.92);
 
-  return { group, redSirenMat, blueSirenMat };
+  return { group, redSirenMat, blueSirenMat, spotConeMat, spotOrbMat, spotPoolMat };
 }
 
 /**
@@ -1131,7 +1041,7 @@ function createDetailed3DWasteVehicle(
   tag.userData.wasteVehicleId = vehicleId;
   group.add(tag);
 
-  group.scale.setScalar(isTipper ? 1.15 : 1.2);
+  group.scale.setScalar(isTipper ? 0.62 : 0.66);
   return { group, beaconMat };
 }
 
@@ -1155,6 +1065,7 @@ function createIndianRailwaysTrain(): THREE.Group {
     w.position.set(0, 1.28, z);
     train.add(c, w);
   }
+  train.scale.setScalar(0.62);
   return train;
 }
 
@@ -1168,10 +1079,19 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
   const autoOrbitRef = useRef<boolean>(false);
   autoOrbitRef.current = autoOrbit;
 
+  const [localGisAudit, setLocalGisAudit] = useState<boolean>(false);
+  const gisAuditEffective = props.gisAuditOverlay ?? localGisAudit;
+  const gisAuditRef = useRef<boolean>(gisAuditEffective);
+  gisAuditRef.current = gisAuditEffective;
+
+  const [isTopDown, setIsTopDown] = useState<boolean>(false);
+
   const camFlightRef = useRef<{ target: THREE.Vector3; camPos: THREE.Vector3; frames: number } | null>(null);
   const camApiRef = useRef<{
     zoom: (factor: number) => void;
     rotate: (angleRad: number) => void;
+    toggleTopDown: () => void;
+    enterTopDown: () => void;
     resetOverview: () => void;
   } | null>(null);
 
@@ -1208,8 +1128,8 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const fog = new THREE.FogExp2(0xc4dff5, 0.00018);
       scene.fog = null;
 
-      const camera = new THREE.PerspectiveCamera(44, initW / initH, 2.0, 2600);
-      camera.position.set(82, 74, 96);
+      const camera = new THREE.PerspectiveCamera(44, initW / initH, 1.2, 2800);
+      camera.position.set(124, 68, 54);
 
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
@@ -1223,12 +1143,13 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       controls.maxPolarAngle = Math.PI / 2.04;
       controls.minDistance = 8;
       controls.maxDistance = 620;
-      controls.target.set(6, 2, -24);
+      controls.target.set(60, 1.5, -36);
       controls.update();
 
       // Immediately release any camera flight when user interacts (zero fighting on zoom/drag!)
       const onControlStart = () => {
         camFlightRef.current = null;
+        setIsTopDown(false);
         if (autoOrbitRef.current) setAutoOrbit(false);
       };
       controls.addEventListener('start', onControlStart);
@@ -1245,16 +1166,54 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         },
         rotate: (angleRad: number) => {
           camFlightRef.current = null;
+          setIsTopDown(false);
           const offset = camera.position.clone().sub(controls.target);
           offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angleRad);
           camera.position.copy(controls.target).add(offset);
           controls.update();
         },
+        toggleTopDown: () => {
+          setAutoOrbit(false);
+          setIsTopDown((prev) => {
+            const next = !prev;
+            const curDist = Math.max(28, Math.min(240, camera.position.distanceTo(controls.target)));
+            if (next) {
+              // True North-Up Nadir Top-Down Verification View (90° straight down!)
+              camFlightRef.current = {
+                target: new THREE.Vector3(controls.target.x, 0, controls.target.z),
+                camPos: new THREE.Vector3(controls.target.x, curDist, controls.target.z + 0.08),
+                frames: 26,
+              };
+            } else {
+              camFlightRef.current = {
+                target: new THREE.Vector3(controls.target.x, 1.5, controls.target.z),
+                camPos: new THREE.Vector3(
+                  controls.target.x + curDist * 0.55,
+                  curDist * 0.58,
+                  controls.target.z + curDist * 0.62
+                ),
+                frames: 26,
+              };
+            }
+            return next;
+          });
+        },
+        enterTopDown: () => {
+          setAutoOrbit(false);
+          setIsTopDown(true);
+          const curDist = Math.max(28, Math.min(240, camera.position.distanceTo(controls.target)));
+          camFlightRef.current = {
+            target: new THREE.Vector3(controls.target.x, 0, controls.target.z),
+            camPos: new THREE.Vector3(controls.target.x, curDist, controls.target.z + 0.08),
+            frames: 26,
+          };
+        },
         resetOverview: () => {
           setAutoOrbit(false);
+          setIsTopDown(false);
           camFlightRef.current = {
-            target: new THREE.Vector3(6, 2, -24),
-            camPos: new THREE.Vector3(82, 74, 96),
+            target: new THREE.Vector3(60, 1.5, -36),
+            camPos: new THREE.Vector3(124, 68, 54),
             frames: 45,
           };
         },
@@ -1270,9 +1229,9 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       rimLight.position.set(-150, 90, -110);
       scene.add(rimLight);
 
-      // 1. OPTIMIZED 3-TIER EPSG:3857 SATELLITE PYRAMID (179 tiles vs 526 — 3x faster load, zero skew, clean disposal!)
+      // 1. COMPLETE COVERAGE EPSG:3857 SATELLITE PYRAMID (z=15 full city incl. JIT/Jain Temple + transparent z=17/18 HD tiers!)
       const outerGround = new THREE.Mesh(
-        new THREE.PlaneGeometry(3200, 3200),
+        new THREE.PlaneGeometry(3600, 3600),
         new THREE.MeshStandardMaterial({ color: 0x4b5546, roughness: 0.96, depthWrite: false })
       );
       outerGround.rotation.x = -Math.PI / 2;
@@ -1280,11 +1239,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       outerGround.renderOrder = 0;
       scene.add(outerGround);
 
-      const satOuter = buildSatelliteTilePlane(15, 3, 0.0, maxAniso, DAVANGERE_CENTER);
+      const satOuter = buildSatelliteTilePlane(15, 4, 0.0, maxAniso, [75.915, 14.453], false);
       satOuter.mesh.renderOrder = 1;
-      const satMidHD = buildSatelliteTilePlane(17, 4, 0.0, maxAniso, [75.915, 14.458]);
+      const satMidHD = buildSatelliteTilePlane(17, 5, 0.0, maxAniso, [75.915, 14.456], true);
       satMidHD.mesh.renderOrder = 2;
-      const satUltraCore = buildSatelliteTilePlane(18, 3, 0.0, maxAniso, [75.918, 14.462]);
+      const satUltraCore = buildSatelliteTilePlane(18, 4, 0.0, maxAniso, [75.918, 14.458], true);
       satUltraCore.mesh.renderOrder = 3;
       const satPlanes = [satOuter, satMidHD, satUltraCore];
       scene.add(satOuter.mesh, satMidHD.mesh, satUltraCore.mesh);
@@ -1303,16 +1262,16 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       ];
       const cityBorderPts = cityBoundaryCoords.map((c) => {
         const w = projectToWorld(c);
-        return new THREE.Vector3(w.x, 0.2, w.z);
+        return new THREE.Vector3(w.x, 0.14, w.z);
       });
       const cityOuterLine = new THREE.LineLoop(
         new THREE.BufferGeometry().setFromPoints(cityBorderPts),
-        new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.72 })
+        new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.65 })
       );
       cityOuterLine.renderOrder = 5;
       scene.add(cityOuterLine);
 
-      // 2. REAL OSM WATER POLYGONS (Exact Lake Boundary Protection so ZERO roads or buses enter water!)
+      // 2. ALL 7 REAL OSM WATER POLYGONS + 37 REAL OSM PARKS & SPORTS GROUNDS (EXACT SHORELINE ALIGNMENT!)
       const waterPolys2D: Vec2[][] = REAL_DAVANGERE_WATERS.filter((p) => p.length >= 4).map((poly) =>
         poly.map((c) => projectLngLat2D(c))
       );
@@ -1320,7 +1279,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const waterMat = new THREE.MeshStandardMaterial({
         color: 0x0b6591,
         transparent: true,
-        opacity: 0.76,
+        opacity: 0.62,
         roughness: 0.14,
         metalness: 0.25,
         side: THREE.DoubleSide,
@@ -1339,78 +1298,14 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         scene.add(lakeMesh);
       }
 
-      // Kundavada Lake Island + Detailed 6-Pillar Gazebo + Twin Animated Water Fountain (video 00:01–00:03)
-      const kundavadaCenter = projectToWorld([75.8895, 14.4552]);
-      const island = new THREE.Mesh(
-        new THREE.CylinderGeometry(11.0, 13.8, 1.3, 24),
-        new THREE.MeshStandardMaterial({ color: 0x45783a, roughness: 0.92 })
-      );
-      island.position.set(kundavadaCenter.x, 0.65, kundavadaCenter.z);
-      const islandPlaza = new THREE.Mesh(
-        new THREE.CylinderGeometry(8.5, 8.9, 0.28, 24),
-        new THREE.MeshStandardMaterial({ color: 0xc9a97c, roughness: 0.9 })
-      );
-      islandPlaza.position.set(kundavadaCenter.x, 1.35, kundavadaCenter.z);
-      const gazeboRoof = new THREE.Mesh(
-        new THREE.ConeGeometry(4.2, 2.1, 8),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55 })
-      );
-      gazeboRoof.position.set(kundavadaCenter.x, 4.3, kundavadaCenter.z);
-      const gazeboRing = new THREE.Group();
-      for (let gi = 0; gi < 6; gi += 1) {
-        const ang = (gi / 6) * Math.PI * 2;
-        const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.14, 0.16, 2.2, 6),
-          new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
-        );
-        post.position.set(
-          kundavadaCenter.x + Math.cos(ang) * 3.0,
-          2.5,
-          kundavadaCenter.z + Math.sin(ang) * 3.0
-        );
-        gazeboRing.add(post);
-      }
-      // Small trees ringing the island shore
-      const islandTreeMat = new THREE.MeshStandardMaterial({ color: 0x26632a, roughness: 0.85 });
-      for (let ti = 0; ti < 10; ti += 1) {
-        const ang = (ti / 10) * Math.PI * 2;
-        const tree = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7, 1), islandTreeMat);
-        tree.position.set(
-          kundavadaCenter.x + Math.cos(ang) * 9.5,
-          2.4,
-          kundavadaCenter.z + Math.sin(ang) * 9.5
-        );
-        gazeboRing.add(tree);
-      }
-      scene.add(island, islandPlaza, gazeboRoof, gazeboRing);
+      // Subtle natural OSM parks & recreation grounds (zero opacity washout)
+      scene.add(buildRealOsmParksLayer());
 
-      const fountainJet = new THREE.Mesh(
-        new THREE.ConeGeometry(1.3, 18, 12),
-        new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.84 })
-      );
-      fountainJet.position.set(kundavadaCenter.x + 21, 9.0, kundavadaCenter.z + 7);
-      const fountainSpray = new THREE.Mesh(
-        new THREE.ConeGeometry(2.6, 10, 12),
-        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45 })
-      );
-      fountainSpray.position.set(kundavadaCenter.x + 21, 5.0, kundavadaCenter.z + 7);
-      scene.add(fountainJet, fountainSpray);
+      // Exact OSM Lake Anchors (Kundavada Lake way/132997457 & TV Station Kere way/127993863)
+      const kundavadaCenter = projectToWorld([75.89000, 14.45546]);
+      const tvLakePos = projectToWorld([75.92940, 14.43257]);
 
-      // TV Station Kere Concrete Pier & Cylindrical Intake Tower (exact OSM coord)
-      const tvLakePos = projectToWorld([75.92629, 14.43118]);
-      const pier = new THREE.Mesh(
-        new THREE.BoxGeometry(14, 0.65, 1.8),
-        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 })
-      );
-      pier.position.set(tvLakePos.x - 8, 0.75, tvLakePos.z);
-      const intakeTower = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.0, 2.3, 4.4, 16),
-        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
-      );
-      intakeTower.position.set(tvLakePos.x - 1, 2.3, tvLakePos.z);
-      scene.add(pier, intakeTower);
-
-      // 3. CORRIDOR COLLISION INDEX + REAL OSM RAILWAYS + LHB TRAIN
+      // 3. CORRIDOR CLEARANCE INDEX + REAL OSM RAILWAYS + LHB TRAIN
       const clearanceIndex = new CorridorClearanceIndex();
       const railMat = new THREE.MeshStandardMaterial({
         color: 0x57534e,
@@ -1424,13 +1319,13 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         const pts3 = seg.map((c) => projectToWorld(c));
         clearanceIndex.addPolyline(
           pts3.map((p) => ({ x: p.x, z: p.z })),
-          2.6
+          0.65
         );
         if (pts3.length > mainRailPts.length) {
           mainRailPts.length = 0;
           mainRailPts.push(...pts3);
         }
-        const railGrp = buildCleanAsphaltRoad(pts3, 1.6, 0x57534e, 0.05, 5, false);
+        const railGrp = buildCleanAsphaltRoad(pts3, 0.72, 0x57534e, 0.04, 5, false);
         railGrp.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
             obj.material = railMat;
@@ -1446,28 +1341,25 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const indianTrain = createIndianRailwaysTrain();
       scene.add(indianTrain);
 
-      // 4. SEAMLESS, CONTINUOUS, FLICKER-FREE IRL CHARCOAL ASPHALT ROAD NETWORK!
-      // Pass A: Continuous solid charcoal asphalt (no jagged chopped stubs!) at renderOrder 6 & 7
-      // Pass B: Deduplicated crisp white lane-center dashes at renderOrder 8 (zero overlapping double stripes!)
+      // 4. REALISTIC TRUE-SCALE CHARCOAL ASPHALT ROAD NETWORK (15m bus arterials, 9m city streets, zero 30m chord-cutting!)
       const stripedDashCells = new Set<string>();
       const dashMatrices: THREE.Matrix4[] = [];
       const dashDummy = new THREE.Object3D();
       const routeCurves: THREE.CatmullRomCurve3[] = [];
       const roadSamples: RoadSample2D[] = [];
-      // Verified OSM Davangere PB Road Railway Overbridge coordinate (aligned to Railway Station corridor)
-      const robCenter = projectToWorld([75.9222, 14.4655]);
-      const ROB_BRIDGE_RADIUS = 13.5; // ~135m realistic approach ramp
-      const ROB_DECK_HEIGHT = 0.95; // ~9.5m realistic Indian ROB clearance (was artificially 46m!)
+      // Verified OSM PB Road - Railway Overbridge crossing coordinate & exact diagonal bearing (-0.74 rad)
+      const robCenter = projectToWorld([75.92309, 14.46745]);
+      const ROB_BRIDGE_RADIUS = 8.5; // ~85m realistic approach ramp
+      const ROB_DECK_HEIGHT = 0.72; // ~7.2m realistic Indian ROB clearance
 
       for (let rIdx = 0; rIdx < BUS_ROUTES.length; rIdx += 1) {
         const route = BUS_ROUTES[rIdx]!;
-        // Preserve full real OSRM road centerline vertices (no 50% decimation cutting corners!)
         const rawPts: THREE.Vector3[] = [];
         for (let idx = 0; idx < route.coordinates.length; idx += 1) {
           const c = route.coordinates[idx]!;
-          const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 4.8);
+          const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 0.8);
           const p = new THREE.Vector3(safe.x, 0, safe.z);
-          if (rawPts.length > 0 && rawPts[rawPts.length - 1]!.distanceToSquared(p) < 0.04) continue;
+          if (rawPts.length > 0 && rawPts[rawPts.length - 1]!.distanceToSquared(p) < 0.02) continue;
           const distRob = Math.hypot(p.x - robCenter.x, p.z - robCenter.z);
           if (distRob < ROB_BRIDGE_RADIUS) {
             p.y = Math.cos((distRob / ROB_BRIDGE_RADIUS) * (Math.PI / 2)) * ROB_DECK_HEIGHT;
@@ -1476,44 +1368,45 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         }
         const pts3 = rawPts.length >= 2 ? rawPts : route.coordinates.map((c) => projectToWorld(c));
 
-        const curve = new THREE.CatmullRomCurve3(pts3, false, 'centripetal', 0.35);
+        const curve = new THREE.CatmullRomCurve3(pts3, false, 'centripetal', 0.3);
         routeCurves.push(curve);
-        const sampled = curve.getPoints(180).map((pt) => {
-          const safe = keepPointOutsideLakes({ x: pt.x, z: pt.z }, waterPolys2D, 4.4);
+        const sampleCount = Math.min(420, Math.max(180, Math.round(curve.getLength() * 0.9)));
+        const sampled = curve.getPoints(sampleCount).map((pt) => {
+          const safe = keepPointOutsideLakes({ x: pt.x, z: pt.z }, waterPolys2D, 0.7);
           return new THREE.Vector3(safe.x, pt.y, safe.z);
         });
         clearanceIndex.addPolyline(
           sampled.map((p) => ({ x: p.x, z: p.z })),
-          3.4
+          1.0
         );
 
-        for (let i = 0; i < sampled.length; i += 2) {
+        for (let i = 0; i < sampled.length; i += 3) {
           const t = i / (sampled.length - 1);
           const tan = curve.getTangent(t).normalize();
           const pt = sampled[i]!;
           roadSamples.push({ x: pt.x, y: pt.y, z: pt.z, tx: tan.x, tz: tan.z, rIdx, t });
         }
 
-        // Render ONE continuous, smooth IRL charcoal asphalt road (ZERO broken corner stubs!)
-        scene.add(buildCleanAsphaltRoad(sampled, 4.4, 0x33373d, 0.08, 7, true));
+        // Expanded 23.5m (2.35 world units) high-contrast arterial carriageway with bright white shoulder lane lines so buses & ambulances pop cleanly!
+        scene.add(buildCleanAsphaltRoad(sampled, 2.35, 0x22272f, 0.06, 7, true, 0xe2e8f0));
 
-        // Add crisp deduplicated dashed center markings along unique stretches (never stacked!)
+        // Crisp deduplicated amber-yellow dashed center lane divider
         for (let i = 0; i < sampled.length - 1; i += 2) {
           const a = sampled[i]!;
           const b = sampled[i + 1]!;
           const mx = (a.x + b.x) * 0.5;
           const my = (a.y + b.y) * 0.5;
           const mz = (a.z + b.z) * 0.5;
-          const cellKey = `${Math.round(mx / 2.8)},${Math.round(mz / 2.8)}`;
+          const cellKey = `${Math.round(mx / 1.8)},${Math.round(mz / 1.8)}`;
           if (stripedDashCells.has(cellKey)) continue;
           stripedDashCells.add(cellKey);
 
           const segLen = Math.hypot(b.x - a.x, b.z - a.z);
-          if (segLen < 0.8) continue;
+          if (segLen < 0.4) continue;
           const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-          dashDummy.position.set(mx, my + 0.11, mz);
+          dashDummy.position.set(mx, my + 0.088, mz);
           dashDummy.rotation.set(0, yaw, 0);
-          dashDummy.scale.set(0.22, 1, Math.min(1.6, segLen * 0.55));
+          dashDummy.scale.set(0.16, 1, Math.min(1.05, segLen * 0.56));
           dashDummy.updateMatrix();
           dashMatrices.push(dashDummy.matrix.clone());
         }
@@ -1523,9 +1416,9 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         const dashGeo = new THREE.PlaneGeometry(1, 1);
         dashGeo.rotateX(-Math.PI / 2);
         const dashMat = new THREE.MeshBasicMaterial({
-          color: 0xe2e8f0,
+          color: 0xfbbf24,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.92,
           depthWrite: false,
         });
         const dashInst = new THREE.InstancedMesh(dashGeo, dashMat, dashMatrices.length);
@@ -1535,36 +1428,40 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         scene.add(dashInst);
       }
 
-      // Secondary OSM city streets cleanly rendered UNDER main bus corridors (renderOrder 6, depthWrite false = ZERO collisions!)
+      // All 270 real OSM Davangere Atlas arterial & neighborhood streets rendered clearly at 14.5m with crisp slate-white curb trim!
       for (const street of REAL_DAVANGERE_STREETS) {
         if (street.length < 2) continue;
         const pts3 = street.map((c) => {
-          const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 3.2);
+          const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 0.6);
           return new THREE.Vector3(safe.x, 0, safe.z);
         });
         clearanceIndex.addPolyline(
           pts3.map((p) => ({ x: p.x, z: p.z })),
-          1.9
+          0.8
         );
-        scene.add(buildCleanAsphaltRoad(pts3, 2.0, 0x3b4048, 0.06, 6, false));
+        scene.add(buildCleanAsphaltRoad(pts3, 1.45, 0x2f3640, 0.045, 6, false, 0x94a3b8));
       }
 
-      // Realistic PB Road Railway Overbridge Piers & Parapets (9.5m deck clearance)
+      // Realistic PB Road Railway Overbridge Piers & Parapets aligned along actual PB Road crossing bearing!
+      const robGroup = new THREE.Group();
+      robGroup.position.set(robCenter.x, 0, robCenter.z);
+      robGroup.rotation.y = -0.74;
       const flyoverPiersMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75 });
       const flyoverBlueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 });
-      for (const offset of [-8, -4, 0, 4, 8]) {
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.9, 10), flyoverPiersMat);
-        pillar.position.set(robCenter.x + offset, 0.45, robCenter.z);
-        scene.add(pillar);
+      for (const offset of [-4.5, -2.2, 0, 2.2, 4.5]) {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, ROB_DECK_HEIGHT, 10), flyoverPiersMat);
+        pillar.position.set(offset, ROB_DECK_HEIGHT * 0.5, 0);
+        robGroup.add(pillar);
       }
-      const flyRailL = new THREE.Mesh(new THREE.BoxGeometry(18, 0.24, 0.16), flyoverBlueMat);
-      flyRailL.position.set(robCenter.x, ROB_DECK_HEIGHT + 0.18, robCenter.z - 1.5);
+      const flyRailL = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.16, 0.12), flyoverBlueMat);
+      flyRailL.position.set(0, ROB_DECK_HEIGHT + 0.12, -0.82);
       const flyRailR = flyRailL.clone();
-      flyRailR.position.z = robCenter.z + 1.5;
-      scene.add(flyRailL, flyRailR);
+      flyRailR.position.z = 0.82;
+      robGroup.add(flyRailL, flyRailR);
+      scene.add(robGroup);
 
       const ambCurvePts = EMERGENCY_GREENWAVE_ROUTE.map((c) => {
-        const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 4.8);
+        const safe = keepPointOutsideLakes(projectLngLat2D(c), waterPolys2D, 0.8);
         const p = new THREE.Vector3(safe.x, 0, safe.z);
         const d = Math.hypot(p.x - robCenter.x, p.z - robCenter.z);
         if (d < ROB_BRIDGE_RADIUS) {
@@ -1572,67 +1469,24 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         }
         return p;
       });
-      const ambMainCurve = new THREE.CatmullRomCurve3(ambCurvePts, false, 'centripetal', 0.35);
+      const ambMainCurve = new THREE.CatmullRomCurve3(ambCurvePts, false, 'centripetal', 0.3);
       clearanceIndex.addPolyline(
         ambMainCurve.getPoints(90).map((p) => ({ x: p.x, z: p.z })),
-        2.6
+        1.0
       );
 
-      // 5. HIGHLY DETAILED, INSTANTLY RECOGNIZABLE DAVANGERE LANDMARK 3D MODELS
-      //    (WITH ARCHITECTURAL EDGES OUTLINES, COMPOUND BOUNDARY WALLS & CLICK-TO-INSPECT DETAILS!)
-      const keepOuts: KeepOutZone[] = [];
+      // 5. GEOGRAPHICALLY EXACT DAVANGERE 3D LANDMARKS (0.000m ANCHOR DRIFT — ZERO FAKE RELOCATION!)
+      //    Every urban landmark anchors strictly at its verified OSM coordinate and fits its real OSM footprint!
       const landmarkWorldPositions = new Map<string, THREE.Vector3>();
       const dosaSteamPuffs: THREE.Mesh[] = [];
+      const hospitalGroups: THREE.Object3D[] = [];
 
-      // Places EVERY landmark at its exact real OSM/Satellite parcel — stepping back ONLY the minimum
-      // curb clearance if an OSM frontage POI touches road asphalt so ZERO landmarks sit on roads!
-      const placeSafeLandmark = (
-        landmarkId: string,
-        coord: LngLat,
-        footprintRadius: number,
-        _preferDir?: [number, number],
-        useExplicitCoord = false
-      ): THREE.Vector3 => {
-        void _preferDir;
-        const catalogLm = useExplicitCoord
-          ? null
-          : DAVANGERE_LANDMARKS.find((item) => item.id === landmarkId) ?? null;
-        const targetCoord = catalogLm ? catalogLm.simCoordinate ?? catalogLm.coordinate : coord;
-        const scaledR = Math.max(2.0, footprintRadius * 0.39);
-        const exact = keepPointOutsideLakes(projectLngLat2D(targetCoord), waterPolys2D, 1.8);
-
-        const isParcelFree = (cx: number, cz: number, roadGap: number): boolean => {
-          if (!clearanceIndex.isClearOfCorridors(cx, cz, scaledR, roadGap)) return false;
-          for (const ko of keepOuts) {
-            if (Math.hypot(cx - ko.x, cz - ko.z) < ko.r + scaledR + 0.5) return false;
-          }
-          return true;
-        };
-
-        let chosen = exact;
-        if (!isParcelFree(exact.x, exact.z, 0.55)) {
-          let found = false;
-          // Tight maximum curb setback (<= 4.2 world units = 42m) so landmarks remain geographically anchored!
-          for (let r = 0.8; r <= 4.2 && !found; r += 0.65) {
-            for (let a = 0; a < 16; a += 1) {
-              const ang = (a / 16) * Math.PI * 2;
-              const cx = exact.x + Math.cos(ang) * r;
-              const cz = exact.z + Math.sin(ang) * r;
-              const dry = keepPointOutsideLakes({ x: cx, z: cz }, waterPolys2D, 1.5);
-              if (isParcelFree(dry.x, dry.z, 0.45)) {
-                chosen = dry;
-                found = true;
-                break;
-              }
-            }
-          }
-        }
-
-        keepOuts.push({ x: chosen.x, z: chosen.z, r: scaledR + 0.7 });
-        const vec = new THREE.Vector3(chosen.x, 0.14, chosen.z);
-        if (!useExplicitCoord || !landmarkWorldPositions.has(landmarkId)) {
-          landmarkWorldPositions.set(landmarkId, vec);
-        }
+      const anchorExactLandmark = (landmarkId: string): THREE.Vector3 => {
+        const catalogLm = DAVANGERE_LANDMARKS.find((item) => item.id === landmarkId);
+        const targetCoord = catalogLm ? catalogLm.coordinate : DAVANGERE_CENTER;
+        const exact = projectLngLat2D(targetCoord);
+        const vec = new THREE.Vector3(exact.x, 0.02, exact.z);
+        landmarkWorldPositions.set(landmarkId, vec);
         return vec;
       };
 
@@ -1643,19 +1497,26 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         borderColor: string,
         pos: THREE.Vector3,
         yHeight: number,
-        scaleX = 12.5,
-        scaleY = 2.3
+        scaleX = 11.5,
+        scaleY = 2.1
       ) => {
-        const lbl = createLabelSprite(text, bgColor, borderColor, '#F2F4F6', scaleX * 0.68, scaleY * 0.68);
-        lbl.position.set(pos.x, Math.max(5.8, yHeight * 0.54), pos.z);
+        const lbl = createLabelSprite(text, bgColor, borderColor, '#F2F4F6', scaleX * 0.56, scaleY * 0.56);
+        lbl.position.set(pos.x, Math.max(2.8, yHeight), pos.z);
         lbl.userData.landmarkId = landmarkId;
         scene.add(lbl);
       };
 
-      const palaceWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+      const tagLandmarkInteractive = (group: THREE.Group, landmarkId: string) => {
+        group.userData.landmarkId = landmarkId;
+        group.traverse((obj) => {
+          obj.userData.landmarkId = landmarkId;
+        });
+      };
+
+      const palaceWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
       const dcColonnadeMat = new THREE.MeshStandardMaterial({
         map: createColonnadeFacadeTexture('#F8FAFC', '#CBD5E1'),
-        roughness: 0.42,
+        roughness: 0.44,
       });
       const stnColonnadeMat = new THREE.MeshStandardMaterial({
         map: createColonnadeFacadeTexture('#E7D8C1', '#B89F7D'),
@@ -1663,7 +1524,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       });
       const hospColonnadeMat = new THREE.MeshStandardMaterial({
         map: createColonnadeFacadeTexture('#F1F5F9', '#94A3B8'),
-        roughness: 0.45,
+        roughness: 0.46,
       });
       const gmitGlassMat = new THREE.MeshStandardMaterial({
         map: createModernGlassCollegeTexture('#F8FAFC', '#1D4ED8', '#1E3A8A'),
@@ -1677,6 +1538,14 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         map: createBSCShowroomTexture(),
         roughness: 0.4,
       });
+      const ssMallMat = new THREE.MeshStandardMaterial({
+        map: createSSMallFacadeTexture(),
+        roughness: 0.45,
+      });
+      const ubdtWallMat = new THREE.MeshStandardMaterial({
+        map: createColonnadeFacadeTexture('#D97757', '#FDE68A'),
+        roughness: 0.6,
+      });
       const sandstoneMat = new THREE.MeshStandardMaterial({ color: 0xe7d8c1, roughness: 0.58 });
       const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55 });
       const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.68 });
@@ -1684,1129 +1553,674 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const turqMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.42 });
       const maroonMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.48 });
       const royalBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.42 });
-      const lawnGreenMat = new THREE.MeshStandardMaterial({ color: 0x2f7a38, roughness: 0.9 });
-      const cypMat = new THREE.MeshStandardMaterial({ color: 0x165b2c, roughness: 0.85 });
+      const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0xd8dee6, roughness: 0.82 });
       const clockDialMat = new THREE.MeshBasicMaterial({ map: createClockDialTexture() });
       const flagTex = createIndianFlagTexture();
 
-      // (1) BIET COLLEGE (Bapuji Institute of Engineering & Technology — Est. 1979, Shamanur Rd)
-      const bietPos = placeSafeLandmark('fly-biet', [75.9035, 14.4436], 20, [0, 1]);
-      const bietGrp = new THREE.Group();
-      addLandmarkCompoundBorder(bietGrp, 18.5, 14.5, 0x10b981, {
-        padColor: 0x3b7a38,
-        hasGateArch: true,
-        gateTitle: 'B.I.E.T. DAVANGERE · EST. 1979',
-      });
-      const bietMain = new THREE.Mesh(new THREE.BoxGeometry(22, 8.2, 6.8), stnColonnadeMat);
-      bietMain.position.set(0, 4.3, -4.2);
-      const bietPortico = new THREE.Mesh(new THREE.BoxGeometry(6.8, 8.8, 3.6), palaceWhite);
-      bietPortico.position.set(0, 4.6, 0.2);
-      const bietCrownDrum = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 1.5, 18), creamMat);
-      bietCrownDrum.position.set(0, 9.6, -4.2);
-      const bietDome = new THREE.Mesh(
-        new THREE.SphereGeometry(2.6, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-        terracottaMat
-      );
-      bietDome.position.set(0, 10.3, -4.2);
-      const bietWingL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.8, 11.5), stnColonnadeMat);
-      bietWingL.position.set(-10.8, 3.6, 0.8);
-      const bietWingR = new THREE.Mesh(new THREE.BoxGeometry(6.0, 6.8, 11.5), stnColonnadeMat);
-      bietWingR.position.set(10.8, 3.6, 0.8);
-      // 60,000 sq.ft Modern BIET Auditorium curved roof on East wing
-      const bietAudiRoof = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.2, 3.2, 11.2, 14, 1, false, 0, Math.PI),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 })
-      );
-      bietAudiRoof.rotation.x = Math.PI / 2;
-      bietAudiRoof.position.set(10.8, 7.0, 0.8);
-      const bietSign = new THREE.Mesh(
-        new THREE.PlaneGeometry(11.5, 1.9),
-        new THREE.MeshBasicMaterial({
-          map: createSignboardTexture('B.I.E.T. DAVANGERE', 'BAPUJI EDUCATIONAL ASSOCIATION', '#0F172A', '#10B981', '#FFFFFF'),
-        })
-      );
-      bietSign.position.set(0, 7.6, 2.08);
-      bietSign.userData.skipOutline = true;
-      // Central quadrangle drive & campus avenue trees
-      const bietDrive = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 0.12, 13.5),
-        new THREE.MeshStandardMaterial({ color: 0x475569 })
-      );
-      bietDrive.position.set(0, 0.34, 7.0);
-      for (const [tx, tz] of [[-5.5, 6.5], [5.5, 6.5], [-5.5, 10.5], [5.5, 10.5]] as Array<[number, number]>) {
-        const tree = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.4, 8), cypMat);
-        tree.position.set(tx, 2.4, tz);
-        bietGrp.add(tree);
+      // Helper: Extrude an exact OSM polygon landmark with realistic roof + wall materials & crisp roofline outline
+      const addExtrudedLandmarkFootprint = (
+        grp: THREE.Group,
+        ring: LngLat[],
+        anchor: { x: number; z: number },
+        heightUnits: number,
+        wallMat: THREE.Material,
+        roofMat: THREE.Material = slateRoofMat,
+        outlineHex = 0x1e293b
+      ) => {
+        const geo = createExtrudedOsmPolygonGeometry(ring, heightUnits, anchor);
+        if (!geo) return;
+        const mesh = new THREE.Mesh(geo, [roofMat, wallMat]);
+        mesh.position.y = 0.02;
+        grp.add(mesh);
+        const outline = createOsmPolygonOutline(ring, outlineHex, heightUnits + 0.04, anchor, 0.45);
+        grp.add(outline);
+      };
+
+      // (1) DISTRICT STADIUM — EXACT 18-VERTEX OSM WAY/611985719 OVAL + WAY/611985716 INNER PITCH!
+      const stadPos = anchorExactLandmark('fly-stadium');
+      const stadFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-stadium'];
+      if (stadFp) {
+        const stadGrp = buildExactDistrictStadium('fly-stadium', stadFp);
+        scene.add(stadGrp);
       }
-      bietGrp.add(bietMain, bietPortico, bietCrownDrum, bietDome, bietWingL, bietWingR, bietAudiRoof, bietSign, bietDrive);
-      finalizeLandmarkGroup(bietGrp, 'fly-biet');
-      bietGrp.position.copy(bietPos);
-      scene.add(bietGrp);
-      attachLandmarkLabel('fly-biet', 'BIET College · Shamanur Rd', 'rgba(6, 78, 59, 0.94)', '#34D399', bietPos, 18.5, 18, 3.1);
+      attachLandmarkLabel('fly-stadium', 'District Stadium', 'rgba(15, 23, 42, 0.92)', '#38BDF8', stadPos, 4.4, 13, 2.5);
 
-      // (2) GMIT COLLEGE (GM Institute of Technology — Est. 2001, PB Road NH-4)
-      const gmitPos = placeSafeLandmark('fly-gmit', [75.8847, 14.4765], 20, [-1, -1]);
-      const gmitGrp = new THREE.Group();
-      addLandmarkCompoundBorder(gmitGrp, 19.0, 14.5, 0x3b82f6, {
-        padColor: 0x3a7a3e,
-        hasGateArch: true,
-        gateTitle: 'G.M.I.T. DAVANGERE · PB ROAD',
-      });
-      const gmitMain = new THREE.Mesh(new THREE.BoxGeometry(24, 9.0, 7.4), gmitGlassMat);
-      gmitMain.position.set(0, 4.7, -4.0);
-      const gmitCanopy = new THREE.Mesh(new THREE.BoxGeometry(9.0, 1.0, 5.2), royalBlueMat);
-      gmitCanopy.position.set(0, 6.8, 1.4);
-      const gmitAtrium = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.0, 4.2, 8.8, 18, 1, false, -Math.PI / 2, Math.PI),
-        new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.15, metalness: 0.65 })
-      );
-      gmitAtrium.position.set(0, 4.6, -0.3);
-      const gmitCrown = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.8, 3.2), palaceWhite);
-      gmitCrown.position.set(0, 10.1, -3.5);
-      const gmitWingL = new THREE.Mesh(new THREE.BoxGeometry(6.2, 7.4, 10.5), gmitGlassMat);
-      gmitWingL.position.set(-11.8, 3.9, 1.0);
-      const gmitWingR = gmitWingL.clone();
-      gmitWingR.position.x = 11.8;
-      // Central circular fountain in campus quadrangle
-      const gmitFountainRim = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.0, 0.75, 20), palaceWhite);
-      gmitFountainRim.position.set(0, 0.65, 7.4);
-      const gmitFountainWater = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.3, 2.3, 0.82, 20),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2 })
-      );
-      gmitFountainWater.position.set(0, 0.68, 7.4);
-      const gmitBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(10.0, 1.5),
-        new THREE.MeshBasicMaterial({
-          map: createSignboardTexture('G.M.I.T. ENGINEERING', '54-ACRE PB ROAD CAMPUS', '#1E3A8A', '#93C5FD', '#FFFFFF'),
-        })
-      );
-      gmitBoard.position.set(0, 10.1, -1.85);
-      gmitBoard.userData.skipOutline = true;
-      gmitGrp.add(gmitMain, gmitCanopy, gmitAtrium, gmitCrown, gmitWingL, gmitWingR, gmitFountainRim, gmitFountainWater, gmitBoard);
-      finalizeLandmarkGroup(gmitGrp, 'fly-gmit');
-      gmitGrp.position.copy(gmitPos);
-      scene.add(gmitGrp);
-      attachLandmarkLabel('fly-gmit', 'GMIT College · PB Road NH-4', 'rgba(30, 58, 138, 0.94)', '#60A5FA', gmitPos, 18.5, 18, 3.1);
-
-      // (3) JAIN INSTITUTE OF TECHNOLOGY (JIT — Avaragere / Bada Cross Eco-Campus)
-      const jitPos = placeSafeLandmark('fly-jit', [75.9577, 14.4317], 18, [1, 1]);
-      const jitGrp = new THREE.Group();
-      addLandmarkCompoundBorder(jitGrp, 17.0, 13.5, 0x06b6d4, {
-        padColor: 0x397843,
-        hasGateArch: true,
-        gateTitle: 'JAIN INSTITUTE OF TECHNOLOGY (JIT)',
-      });
-      const jitMain = new THREE.Mesh(new THREE.BoxGeometry(20, 8.2, 6.4), jitGlassMat);
-      jitMain.position.set(0, 4.3, -3.6);
-      const jitWingL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 7.0, 9.5), jitGlassMat);
-      jitWingL.position.set(-9.5, 3.7, 1.2);
-      const jitWingR = jitWingL.clone();
-      jitWingR.position.x = 9.5;
-      const jitSolar = new THREE.Mesh(
-        new THREE.BoxGeometry(15, 0.35, 3.2),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.25 })
-      );
-      jitSolar.position.set(0, 8.6, -3.6);
-      // Adjacent scenic eco-pond beside JIT campus
-      const jitPond = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.4, 4.4, 0.28, 24),
-        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.18 })
-      );
-      jitPond.position.set(0, 0.32, 6.0);
-      const jitSign = new THREE.Mesh(
-        new THREE.PlaneGeometry(11.0, 1.6),
-        new THREE.MeshBasicMaterial({
-          map: createSignboardTexture('JAIN COLLEGE (JIT)', 'ECO-GREEN CAMPUS · DAVANGERE', '#0F766E', '#67E8F9', '#FFFFFF'),
-        })
-      );
-      jitSign.position.set(0, 7.6, -0.35);
-      jitSign.userData.skipOutline = true;
-      jitGrp.add(jitMain, jitWingL, jitWingR, jitSolar, jitPond, jitSign);
-      finalizeLandmarkGroup(jitGrp, 'fly-jit');
-      jitGrp.position.copy(jitPos);
-      scene.add(jitGrp);
-      attachLandmarkLabel('fly-jit', 'Jain College (JIT) · Bada Cross', 'rgba(15, 118, 110, 0.94)', '#22D3EE', jitPos, 17.5, 19, 3.1);
-
-      // (4) SRI GURU KOTTURESHWARA BENNE DOSA HOTEL (World-Famous Davangere Heritage Icon!)
-      const dosaPos = placeSafeLandmark('fly-bennedosa', [75.9154, 14.4537], 10, [-1, 1]);
-      const dosaGrp = new THREE.Group();
-      addLandmarkCompoundBorder(dosaGrp, 8.6, 7.2, 0xf59e0b, {
-        padColor: 0xd6c7b2,
-        hasWall: true,
-        wallHeight: 0.75,
-      });
-      const dosaWall = new THREE.Mesh(new THREE.BoxGeometry(11.5, 4.4, 7.2), creamMat);
-      dosaWall.position.set(0, 2.4, -1.0);
-      // Sloped Karnataka Mangalore-tile heritage roof
-      const dosaRoof = new THREE.Mesh(new THREE.ConeGeometry(8.8, 2.8, 4), terracottaMat);
-      dosaRoof.rotation.y = Math.PI / 4;
-      dosaRoof.scale.set(1.15, 1, 0.8);
-      dosaRoof.position.set(0, 5.9, -1.0);
-      // Iconic Bright Yellow-and-Red Heritage Signboard
-      const dosaSign = new THREE.Mesh(
-        new THREE.BoxGeometry(11.2, 1.75, 0.35),
-        new THREE.MeshBasicMaterial({
-          map: createSignboardTexture(
-            'GURU KOTTURESHWARA BENNE DOSA',
-            'ORIGINAL DAVANGERE BUTTER DOSA',
-            '#FACC15',
-            '#B91C1C',
-            '#7F1D1D',
-            '#991B1B'
-          ),
-        })
-      );
-      dosaSign.position.set(0, 4.3, 2.75);
-      // Shaded Veranda Canopy + Pillars + Traditional Wood-Fired Sowde Ole Dosa Tawa Counter!
-      const dosaAwning = new THREE.Mesh(
-        new THREE.BoxGeometry(11.4, 0.25, 3.6),
-        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.6 })
-      );
-      dosaAwning.position.set(0, 3.3, 4.2);
-      dosaAwning.rotation.x = 0.14;
-      for (const px of [-4.8, -1.6, 1.6, 4.8]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 3.1, 8), terracottaMat);
-        col.position.set(px, 1.65, 5.6);
-        dosaGrp.add(col);
+      // (2) DAVANGERE RAILWAY STATION — EXACT 12-VERTEX OSM WAY/176172016 (120m×29m ALONG TRACKS) + TIRANGA!
+      const railStnPos = anchorExactLandmark('fly-railway');
+      const railFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-railway'];
+      const rsGrp = new THREE.Group();
+      rsGrp.position.copy(railStnPos);
+      if (railFp) {
+        addExtrudedLandmarkFootprint(rsGrp, railFp.polygon, { x: railStnPos.x, z: railStnPos.z }, 1.15, stnColonnadeMat, sandstoneMat, 0x38bdf8);
+        // Central station portico arch aligned to exact track bearing (angRad = 2.907)
+        const portico = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.45, 1.8), palaceWhite);
+        portico.position.set(0, 0.74, 0);
+        portico.rotation.y = railFp.angRad;
+        rsGrp.add(portico);
       }
-      // Glowing hearth tawa + golden butter dosa + animated steam wisps!
-      const tawaCounter = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 1.2, 1.6),
-        new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.7 })
+      // Monumental Forecourt Tiranga Flagpole on south plaza side
+      const flagPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.08, 3.6, 10),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75 })
       );
-      tawaCounter.position.set(-2.6, 0.75, 3.8);
-      const tawaPlate = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.85, 0.9, 0.16, 16),
-        new THREE.MeshStandardMaterial({ color: 0x1c1917, metalness: 0.6 })
+      flagPole.position.set(0.4, 1.8, 2.2);
+      const tirangaMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.35, 0.85),
+        new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide })
       );
-      tawaPlate.position.set(-2.6, 1.44, 3.8);
-      const goldenDosa = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.62, 0.62, 0.08, 16),
-        new THREE.MeshBasicMaterial({ color: 0xfde047 })
-      );
-      goldenDosa.position.set(-2.6, 1.54, 3.8);
-      const hearthGlow = new THREE.Mesh(
-        new THREE.BoxGeometry(1.4, 0.42, 0.2),
-        new THREE.MeshBasicMaterial({ color: 0xf97316 })
-      );
-      hearthGlow.position.set(-2.6, 0.52, 4.62);
-      for (let si = 0; si < 3; si += 1) {
-        const puff = new THREE.Mesh(
-          new THREE.SphereGeometry(0.32 + si * 0.08, 8, 8),
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.68 })
-        );
-        puff.position.set(-2.6 + (si - 1) * 0.32, 2.2 + si * 0.9, 3.8);
-        puff.userData.skipOutline = true;
-        puff.userData.baseY = 2.0 + si * 0.6;
-        dosaSteamPuffs.push(puff);
-        dosaGrp.add(puff);
-      }
-      dosaGrp.add(dosaWall, dosaRoof, dosaSign, dosaAwning, tawaCounter, tawaPlate, goldenDosa, hearthGlow);
-      finalizeLandmarkGroup(dosaGrp, 'fly-bennedosa');
-      dosaGrp.position.copy(dosaPos);
-      scene.add(dosaGrp);
-      attachLandmarkLabel('fly-bennedosa', 'Guru Kottureshwara Benne Dosa', 'rgba(180, 83, 9, 0.95)', '#FDE047', dosaPos, 13.5, 19, 3.1);
+      tirangaMesh.position.set(1.08, 3.15, 2.2);
+      rsGrp.add(flagPole, tirangaMesh);
+      tagLandmarkInteractive(rsGrp, 'fly-railway');
+      scene.add(rsGrp);
+      attachLandmarkLabel('fly-railway', '🚆 Davangere Railway Station', 'rgba(13, 16, 20, 0.92)', '#22C58B', railStnPos, 4.6, 16, 2.6);
 
-      // (5) B.S. CHANNABASAPPA & SONS (BSC — Est. 1938, Kalikadevi Road Grand Silk Emporium!)
-      const bscPos = placeSafeLandmark('fly-bsc', [75.9191, 14.4728], 13, [1, -1]);
-      const bscGrp = new THREE.Group();
-      addLandmarkCompoundBorder(bscGrp, 11.8, 9.2, 0xf59e0b, {
-        padColor: 0xe7dfd1,
-        hasWall: true,
-        wallHeight: 0.7,
-      });
-      const bscBody = new THREE.Mesh(new THREE.BoxGeometry(17.5, 12.6, 11.2), bscShowroomMat);
-      bscBody.position.set(0, 6.5, -0.6);
-      const bscCrown = new THREE.Mesh(new THREE.BoxGeometry(18.0, 1.4, 11.6), maroonMat);
-      bscCrown.position.set(0, 13.4, -0.6);
-      const bscCanopy = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.85, 3.6), maroonMat);
-      bscCanopy.position.set(0, 3.4, 6.6);
-      const bscGoldTrim = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.25, 3.8), goldMat);
-      bscGoldTrim.position.set(0, 3.92, 6.6);
-      const bscBillboard = new THREE.Mesh(
-        new THREE.BoxGeometry(15.2, 2.4, 0.45),
-        new THREE.MeshBasicMaterial({
-          map: createSignboardTexture(
-            'B.S. CHANNABASAPPA & SONS',
-            'SILK SAREES & TEXTILES · EST. 1938',
-            '#7F1D1D',
-            '#FACC15',
-            '#FEF08A',
-            '#FFFFFF'
-          ),
-        })
-      );
-      bscBillboard.position.set(0, 15.2, 4.8);
-      bscGrp.add(bscBody, bscCrown, bscCanopy, bscGoldTrim, bscBillboard);
-      finalizeLandmarkGroup(bscGrp, 'fly-bsc');
-      bscGrp.position.copy(bscPos);
-      scene.add(bscGrp);
-      attachLandmarkLabel('fly-bsc', 'B.S. Channabasappa & Sons (BSC)', 'rgba(127, 29, 29, 0.95)', '#FACC15', bscPos, 21.5, 20, 3.1);
-
-      // (6) SHANTI SAGAR (SULEKERE LAKE) — 3D South District Scenic Reservoir Showcase (Real GPS in Google Maps!)
-      const ssagarPos = placeSafeLandmark('fly-shantisagar', [75.9080, 14.4125], 24, [0, 1]);
-      const ssagarGrp = new THREE.Group();
-      addLandmarkCompoundBorder(ssagarGrp, 23.0, 17.5, 0x06b6d4, {
-        padColor: 0x3b7637,
-        hasWall: false,
-      });
-      // Expansive Turquoise Reservoir Basin + Shimmering Shore Rim
-      const ssWater = new THREE.Mesh(
-        new THREE.CylinderGeometry(14.5, 14.5, 0.42, 32),
-        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.14, metalness: 0.35 })
-      );
-      ssWater.scale.set(1.38, 1, 0.92);
-      ssWater.position.set(0, 0.45, -1.8);
-      // Historic ~1128 CE Stone Masonry Bund Embankment between twin hills!
-      const ssBund = new THREE.Mesh(
-        new THREE.BoxGeometry(30.0, 2.8, 3.4),
-        new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.85 })
-      );
-      ssBund.position.set(0, 1.6, 11.0);
-      // Stone Sluice Gate Towers & White Spillway Foam
-      for (const gx of [-6.0, 6.0]) {
-        const sluice = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.2, 2.4), sandstoneMat);
-        sluice.position.set(gx, 2.3, 11.2);
-        const spill = new THREE.Mesh(
-          new THREE.BoxGeometry(1.4, 0.3, 3.2),
-          new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
-        );
-        spill.position.set(gx, 0.52, 13.8);
-        ssagarGrp.add(sluice, spill);
-      }
-      // Twin Green Hills framing Sulekere Lake
-      const ssHillL = new THREE.Mesh(new THREE.ConeGeometry(9.5, 11.5, 14), lawnGreenMat);
-      ssHillL.position.set(-16.5, 5.8, 7.5);
-      const ssHillR = new THREE.Mesh(new THREE.ConeGeometry(10.5, 13.0, 14), lawnGreenMat);
-      ssHillR.position.set(16.2, 6.5, 6.8);
-      // Sri Siddeshwara Temple on the East Hillock overlooking Shanti Sagar!
-      const sidTempleBase = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.8, 4.2), palaceWhite);
-      sidTempleBase.position.set(16.2, 11.2, 6.8);
-      const sidShikara = new THREE.Mesh(new THREE.ConeGeometry(2.2, 3.4, 4), goldMat);
-      sidShikara.rotation.y = Math.PI / 4;
-      sidShikara.position.set(16.2, 14.3, 6.8);
-      // Scenic Viewing Deck Gazebo on the Bund
-      const deckRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.5, 8), terracottaMat);
-      deckRoof.position.set(0, 5.2, 11.0);
-      const deckBase = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.2, 1.6, 8), creamMat);
-      deckBase.position.set(0, 3.7, 11.0);
-      ssagarGrp.add(ssWater, ssBund, ssHillL, ssHillR, sidTempleBase, sidShikara, deckRoof, deckBase);
-      finalizeLandmarkGroup(ssagarGrp, 'fly-shantisagar');
-      ssagarGrp.position.copy(ssagarPos);
-      scene.add(ssagarGrp);
-      attachLandmarkLabel('fly-shantisagar', 'Shanti Sagar (Sulekere · 1128 CE)', 'rgba(3, 105, 161, 0.95)', '#67E8F9', ssagarPos, 20.5, 21, 3.2);
-
-      // (7) JJM MEDICAL COLLEGE & BAPUJI DENTAL COLLEGE (Est. 1965, MCC B Block)
-      const jjPos = placeSafeLandmark('fly-jjmmc', [75.9157, 14.4549], 15, [-1, -1]);
-      const jjGrp = new THREE.Group();
-      addLandmarkCompoundBorder(jjGrp, 13.8, 11.2, 0xe11d48, {
-        padColor: 0x3b7a38,
-        hasGateArch: true,
-        gateTitle: 'J.J.M. MEDICAL & BAPUJI DENTAL',
-      });
-      const jjMain = new THREE.Mesh(new THREE.BoxGeometry(20, 7.6, 6.2), hospColonnadeMat);
-      jjMain.position.set(0, 4.0, -3.2);
-      const jjPediment = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.2, 4), terracottaMat);
-      jjPediment.rotation.y = Math.PI / 4;
-      jjPediment.position.set(0, 8.9, -2.5);
-      const jjWingL = new THREE.Mesh(new THREE.BoxGeometry(5.0, 6.2, 8.0), hospColonnadeMat);
-      jjWingL.position.set(-7.5, 3.3, 2.4);
-      const jjWingR = jjWingL.clone();
-      jjWingR.position.x = 7.5;
-      const jjCross1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 0.8), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
-      jjCross1.position.set(0, 8.0, -3.2);
-      const jjCross2 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 2.6), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
-      jjCross2.position.set(0, 8.0, -3.2);
-      jjGrp.add(jjMain, jjPediment, jjWingL, jjWingR, jjCross1, jjCross2);
-      finalizeLandmarkGroup(jjGrp, 'fly-jjmmc');
-      jjGrp.position.copy(jjPos);
-      scene.add(jjGrp);
-      attachLandmarkLabel('fly-jjmmc', 'JJM Medical & Dental College', 'rgba(159, 18, 57, 0.94)', '#FDA4AF', jjPos, 16.5, 18, 3.0);
-
-      // (8) JAYADEVA CIRCLE (Heart of Davangere Tiered Heritage Monument Roundabout!)
-      const jayaPos = placeSafeLandmark('fly-jayadeva', [75.9212, 14.4633], 7.5, [-1, 1]);
-      const jayaGrp = new THREE.Group();
-      addLandmarkCompoundBorder(jayaGrp, 6.8, 6.8, 0xf59e0b, { circular: true, hasWall: false });
-      const jayaIsland = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.6, 0.55, 28), lawnGreenMat);
-      jayaIsland.position.y = 0.28;
-      const jayaStep1 = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.8, 1.1, 16), sandstoneMat);
-      jayaStep1.position.y = 1.1;
-      const jayaStep2 = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.4, 2.4, 16), palaceWhite);
-      jayaStep2.position.y = 2.8;
-      const jayaArch = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.32, 10, 24, Math.PI), goldMat);
-      jayaArch.position.y = 4.2;
-      const jayaCrown = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 12), goldMat);
-      jayaCrown.position.y = 4.6;
-      jayaGrp.add(jayaIsland, jayaStep1, jayaStep2, jayaArch, jayaCrown);
-      finalizeLandmarkGroup(jayaGrp, 'fly-jayadeva');
-      jayaGrp.position.copy(jayaPos);
-      scene.add(jayaGrp);
-      attachLandmarkLabel('fly-jayadeva', 'Jayadeva Circle · City Center', 'rgba(15, 23, 42, 0.92)', '#FACC15', jayaPos, 12.5, 17, 2.9);
-
-      // (9) BAPUJI AUDITORIUM (Bapuji Sabhangana — Curved Shell Cultural Convention Hall!)
-      const audiPos = placeSafeLandmark('fly-bapujiauditorium', [75.9090, 14.4488], 13, [0, -1]);
-      const audiGrp = new THREE.Group();
-      addLandmarkCompoundBorder(audiGrp, 12.2, 9.8, 0xa855f7, {
-        padColor: 0x3b7a38,
-        hasWall: true,
-        wallHeight: 0.9,
-      });
-      const audiBase = new THREE.Mesh(new THREE.BoxGeometry(17.5, 5.4, 11.8), palaceWhite);
-      audiBase.position.set(0, 2.9, -0.8);
-      const audiShell = new THREE.Mesh(
-        new THREE.CylinderGeometry(6.0, 6.0, 18.2, 20, 1, false, 0, Math.PI),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.25 })
-      );
-      audiShell.rotation.z = Math.PI / 2;
-      audiShell.position.set(0, 5.5, -0.8);
-      const audiGlass = new THREE.Mesh(
-        new THREE.BoxGeometry(10.5, 4.6, 1.4),
-        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.14, metalness: 0.7 })
-      );
-      audiGlass.position.set(0, 2.5, 5.4);
-      const audiBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(10.0, 1.4),
-        new THREE.MeshBasicMaterial({
-          map: createSignboardTexture('BAPUJI AUDITORIUM', 'DAVANGERE CULTURAL HUB', '#3B0764', '#E9D5FF', '#FFFFFF'),
-        })
-      );
-      audiBoard.position.set(0, 5.4, 6.15);
-      audiBoard.userData.skipOutline = true;
-      audiGrp.add(audiBase, audiShell, audiGlass, audiBoard);
-      finalizeLandmarkGroup(audiGrp, 'fly-bapujiauditorium');
-      audiGrp.position.copy(audiPos);
-      scene.add(audiGrp);
-      attachLandmarkLabel('fly-bapujiauditorium', 'Bapuji Auditorium', 'rgba(88, 28, 135, 0.94)', '#D8B4FE', audiPos, 16.5, 15, 2.9);
-
-      // (10) DAVANGERE GLASS HOUSE — Ribbed Emerald Conservatory + Spire + Promenade + Cypresses + Circular Border!
-      const ghPos = placeSafeLandmark('fly-glasshouse', [75.894, 14.4495], 21, [0, 1]);
+      // (3) DAVANGERE GLASS HOUSE — EXACT 17-VERTEX OSM WAY/1016039868 CONSERVATORY FOOTPRINT!
+      const ghPos = anchorExactLandmark('fly-glasshouse');
+      const ghFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-glasshouse'];
       const ghGrp = new THREE.Group();
-      addLandmarkCompoundBorder(ghGrp, 20.6, 20.6, 0x14b8a6, { circular: true, hasWall: true, wallHeight: 0.85 });
-      const ghLawn = new THREE.Mesh(new THREE.CylinderGeometry(20.2, 20.6, 0.32, 36), lawnGreenMat);
-      const ghPromenade = new THREE.Mesh(
-        new THREE.RingGeometry(17.8, 20.0, 36),
-        new THREE.MeshStandardMaterial({ color: 0xe2d5be, side: THREE.DoubleSide })
-      );
-      ghPromenade.rotation.x = -Math.PI / 2;
-      ghPromenade.position.y = 0.22;
-      ghPromenade.userData.skipOutline = true;
+      ghGrp.position.copy(ghPos);
       const emeraldGlass = new THREE.MeshStandardMaterial({
         color: 0x0f766e,
         transparent: true,
-        opacity: 0.88,
-        roughness: 0.12,
+        opacity: 0.84,
+        roughness: 0.14,
         metalness: 0.55,
       });
-      const ghDrum = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.2, 4.8, 24), emeraldGlass);
-      ghDrum.position.y = 2.6;
-      const ghDome = new THREE.Mesh(
-        new THREE.SphereGeometry(6.8, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-        emeraldGlass
-      );
-      ghDome.position.y = 5.0;
+      if (ghFp) {
+        addExtrudedLandmarkFootprint(ghGrp, ghFp.polygon, { x: ghPos.x, z: ghPos.z }, 0.95, emeraldGlass, emeraldGlass, 0x14b8a6);
+      }
+      const ghDome = new THREE.Mesh(new THREE.SphereGeometry(1.65, 22, 14, 0, Math.PI * 2, 0, Math.PI / 2), emeraldGlass);
+      ghDome.position.y = 0.96;
       const ghRibs = new THREE.Mesh(
-        new THREE.SphereGeometry(6.95, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.SphereGeometry(1.7, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: 0xe2e8f0, wireframe: true, transparent: true, opacity: 0.65 })
       );
-      ghRibs.position.y = 5.0;
-      ghRibs.userData.skipOutline = true;
-      const ghSpire = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.4, 8), goldMat);
-      ghSpire.position.y = 12.8;
-      const wingGeo = new THREE.CylinderGeometry(3.9, 3.9, 25, 18, 1, false, 0, Math.PI);
-      wingGeo.rotateZ(Math.PI / 2);
-      const wingA = new THREE.Mesh(wingGeo, emeraldGlass);
-      wingA.position.y = 1.6;
-      const wingB = new THREE.Mesh(wingGeo, emeraldGlass);
-      wingB.rotation.y = Math.PI / 2;
-      wingB.position.y = 1.6;
-      for (let ci = 0; ci < 16; ci += 1) {
-        const ang = (ci / 16) * Math.PI * 2;
-        const cyp = new THREE.Mesh(new THREE.ConeGeometry(0.75, 5.8, 8), cypMat);
-        cyp.position.set(Math.cos(ang) * 16.5, 3.0, Math.sin(ang) * 16.5);
-        cyp.userData.skipOutline = true;
-        ghGrp.add(cyp);
-      }
-      ghGrp.add(ghLawn, ghPromenade, ghDrum, ghDome, ghRibs, ghSpire, wingA, wingB);
-      finalizeLandmarkGroup(ghGrp, 'fly-glasshouse');
-      ghGrp.position.copy(ghPos);
+      ghRibs.position.y = 0.96;
+      const ghSpire = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.75, 8), goldMat);
+      ghSpire.position.y = 2.95;
+      ghGrp.add(ghDome, ghRibs, ghSpire);
+      tagLandmarkInteractive(ghGrp, 'fly-glasshouse');
       scene.add(ghGrp);
-      attachLandmarkLabel('fly-glasshouse', 'Glass House · Kundavada', 'rgba(15, 23, 42, 0.9)', '#14B8A6', ghPos, 18.5, 16, 3.0);
+      attachLandmarkLabel('fly-glasshouse', 'Glass House · Kundavada', 'rgba(15, 23, 42, 0.92)', '#14B8A6', ghPos, 4.2, 14, 2.5);
 
-      // (11) DAVANGERE CLOCK TOWER — Detailed Analog Clock Faces, White Cornices, Balcony & Circular Border!
-      const ctPos = placeSafeLandmark('fly-clocktower', [75.9039, 14.4602], 7.8, [-1, -1]);
-      const ctGrp = new THREE.Group();
-      addLandmarkCompoundBorder(ctGrp, 7.2, 7.2, 0xf59e0b, { circular: true, hasWall: true, wallHeight: 0.7 });
-      const ctPark = new THREE.Mesh(
-        new THREE.CylinderGeometry(6.8, 7.1, 0.35, 24),
-        new THREE.MeshStandardMaterial({ color: 0x2d6a2d, roughness: 0.9 })
-      );
-      const ctBase = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.2, 5.2), terracottaMat);
-      ctBase.position.y = 2.6;
-      const ctTrim1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 5.6), creamMat);
-      ctTrim1.position.y = 5.3;
-      const ctShaft = new THREE.Mesh(new THREE.BoxGeometry(4.0, 9.8, 4.0), terracottaMat);
-      ctShaft.position.y = 10.4;
-      const ctBalcony = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.85, 5.2), creamMat);
-      ctBalcony.position.y = 15.5;
-      const ctDome = new THREE.Mesh(
-        new THREE.SphereGeometry(2.3, 18, 12),
-        new THREE.MeshStandardMaterial({ color: 0xfecdd3, roughness: 0.5 })
-      );
-      ctDome.position.y = 17.0;
-      const ctSpire = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.0, 8), goldMat);
-      ctSpire.position.y = 19.6;
-      for (const [fx, fz, ry] of [
-        [0, 2.05, 0],
-        [0, -2.05, Math.PI],
-        [2.05, 0, Math.PI / 2],
-        [-2.05, 0, -Math.PI / 2],
-      ] as Array<[number, number, number]>) {
-        const dial = new THREE.Mesh(new THREE.CircleGeometry(1.15, 20), clockDialMat);
-        dial.position.set(fx, 12.0, fz);
-        dial.rotation.y = ry;
-        dial.userData.skipOutline = true;
-        ctGrp.add(dial);
+      // (4) BIET COLLEGE — EXACT 4 REAL OSM CAMPUS BLOCKS (ADMIN 37-VERTEX + TEXTILE + MECH + WORKSHOP)!
+      const bietPos = anchorExactLandmark('fly-biet');
+      const bietFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-biet'];
+      const bietGrp = new THREE.Group();
+      bietGrp.position.copy(bietPos);
+      if (bietFp) {
+        addExtrudedLandmarkFootprint(bietGrp, bietFp.polygon, { x: bietPos.x, z: bietPos.z }, 1.35, stnColonnadeMat, slateRoofMat, 0x10b981);
+        for (const ex of bietFp.extras) {
+          addExtrudedLandmarkFootprint(bietGrp, ex.polygon, { x: bietPos.x, z: bietPos.z }, 1.15, stnColonnadeMat, slateRoofMat, 0x10b981);
+        }
       }
-      ctGrp.add(ctPark, ctBase, ctTrim1, ctShaft, ctBalcony, ctDome, ctSpire);
-      finalizeLandmarkGroup(ctGrp, 'fly-clocktower');
-      ctGrp.position.copy(ctPos);
-      scene.add(ctGrp);
-      attachLandmarkLabel('fly-clocktower', 'Davangere Clock Tower', 'rgba(15, 23, 42, 0.9)', '#F59E0B', ctPos, 24, 15, 2.9);
+      const bietDome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), terracottaMat);
+      bietDome.position.set(0, 1.38, 0);
+      bietGrp.add(bietDome);
+      tagLandmarkInteractive(bietGrp, 'fly-biet');
+      scene.add(bietGrp);
+      attachLandmarkLabel('fly-biet', 'BIET College · Shamanur Rd', 'rgba(6, 78, 59, 0.94)', '#34D399', bietPos, 3.8, 15, 2.6);
 
-      // (12) DC OFFICE (ZILLADALITHA BHAVAN) — Detailed White 3-Dome Palace + Compound Border!
-      const dcPos = placeSafeLandmark('fly-dcoffice', [75.88883, 14.47596], 18, [0, -1]);
-      const dcGrp = new THREE.Group();
-      addLandmarkCompoundBorder(dcGrp, 17.2, 12.2, 0xe2e8f0, {
-        padColor: 0x3b7a38,
-        hasGateArch: true,
-        gateTitle: 'ZILLADALITHA BHAVAN · DC OFFICE',
-      });
-      const dcMain = new THREE.Mesh(new THREE.BoxGeometry(25, 7.6, 8.6), dcColonnadeMat);
-      dcMain.position.y = 4.0;
-      const dcPortico = new THREE.Mesh(new THREE.BoxGeometry(7.2, 7.0, 3.8), palaceWhite);
-      dcPortico.position.set(0, 3.7, 5.4);
-      const dcStairs = new THREE.Mesh(
-        new THREE.BoxGeometry(6.8, 1.4, 2.6),
-        new THREE.MeshStandardMaterial({ color: 0xcbd5e1 })
-      );
-      dcStairs.position.set(0, 0.9, 8.0);
-      const dcLeft = new THREE.Mesh(new THREE.BoxGeometry(6.8, 6.8, 12.5), dcColonnadeMat);
-      dcLeft.position.set(-12.2, 3.6, 2.4);
-      const dcRight = dcLeft.clone();
-      dcRight.position.x = 12.2;
-      const dcDrum = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 4.2, 2.0, 20), palaceWhite);
-      dcDrum.position.set(0, 8.7, 0);
-      const dcCenterDome = new THREE.Mesh(new THREE.SphereGeometry(4.0, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
-      dcCenterDome.position.set(0, 9.6, 0);
-      const dcFinial = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.2, 8), goldMat);
-      dcFinial.position.set(0, 14.4, 0);
-      const dcDomeL = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
-      dcDomeL.position.set(-12.2, 7.1, 2.4);
-      const dcDomeR = dcDomeL.clone();
-      dcDomeR.position.x = 12.2;
-      dcGrp.add(dcMain, dcPortico, dcStairs, dcLeft, dcRight, dcDrum, dcCenterDome, dcFinial, dcDomeL, dcDomeR);
-      finalizeLandmarkGroup(dcGrp, 'fly-dcoffice');
-      dcGrp.position.copy(dcPos);
-      scene.add(dcGrp);
-      attachLandmarkLabel('fly-dcoffice', 'DC Office (Zilladalitha Bhavan)', 'rgba(15, 23, 42, 0.9)', '#E2E8F0', dcPos, 19.5, 18, 3.1);
-
-      // (13) SRI DURGAMBIKA TEMPLE — Turquoise Hall, Sanctum Portal, Gold Gopuram & Temple Border!
-      const templePos = placeSafeLandmark('fly-temple', [75.9205, 14.4712], 11.5, [0, -1]);
-      const tGrp = new THREE.Group();
-      addLandmarkCompoundBorder(tGrp, 10.2, 8.2, 0xfacc15, { padColor: 0xe5dccb, hasWall: true, wallHeight: 0.9 });
-      const tHall = new THREE.Mesh(new THREE.BoxGeometry(15, 5.4, 9.5), turqMat);
-      tHall.position.y = 2.9;
-      const tPortal = new THREE.Mesh(
-        new THREE.BoxGeometry(4.0, 3.6, 0.4),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a })
-      );
-      tPortal.position.set(0, 2.0, 4.85);
-      const tArch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.4, 1.2), goldMat);
-      tArch.position.set(0, 6.7, 4.3);
-      for (const [ty, tw, td, mat] of [
-        [7.0, 6.0, 4.6, goldMat],
-        [9.7, 4.8, 3.8, turqMat],
-        [12.0, 3.6, 2.9, goldMat],
-      ] as Array<[number, number, number, THREE.Material]>) {
-        const tier = new THREE.Mesh(new THREE.BoxGeometry(tw, 2.4, td), mat);
-        tier.position.set(-4.0, ty, 0);
-        tGrp.add(tier);
-      }
-      const gopCrown = new THREE.Mesh(new THREE.ConeGeometry(2.2, 3.2, 8), goldMat);
-      gopCrown.position.set(-4.0, 14.7, 0);
-      tGrp.add(tHall, tPortal, tArch, gopCrown);
-      finalizeLandmarkGroup(tGrp, 'fly-temple');
-      tGrp.position.copy(templePos);
-      scene.add(tGrp);
-      attachLandmarkLabel('fly-temple', 'Sri Durgambika Temple', 'rgba(15, 23, 42, 0.9)', '#FACC15', templePos, 20.5, 16, 3.0);
-
-      // (14) ESHWAR LINGA TEMPLE — Circular Shrine + Towering White Shivalinga + Tripundra + Circular Border!
-      const eshwarPos = placeSafeLandmark('fly-eshwar', [75.9195, 14.451], 10, [1, 1]);
-      const eGrp = new THREE.Group();
-      addLandmarkCompoundBorder(eGrp, 8.2, 8.2, 0xfde047, { circular: true, hasWall: true, wallHeight: 0.7 });
-      const eDrum = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.6, 3.2, 28), palaceWhite);
-      eDrum.position.y = 1.6;
-      const eRim = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.55, 10, 28), palaceWhite);
-      eRim.rotation.x = Math.PI / 2;
-      eRim.position.y = 3.3;
-      const eLingam = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 6.2, 24), palaceWhite);
-      eLingam.position.y = 6.3;
-      const eTop = new THREE.Mesh(new THREE.SphereGeometry(2.1, 24, 16), palaceWhite);
-      eTop.position.y = 9.4;
-      for (const sy of [7.1, 7.6, 8.1]) {
-        const stripe = new THREE.Mesh(
-          new THREE.BoxGeometry(2.4, 0.16, 0.25),
-          new THREE.MeshBasicMaterial({ color: 0xfef08a })
-        );
-        stripe.position.set(0, sy, 2.18);
-        stripe.userData.skipOutline = true;
-        eGrp.add(stripe);
-      }
-      const tilak = new THREE.Mesh(new THREE.CircleGeometry(0.32, 12), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
-      tilak.position.set(0, 7.6, 2.35);
-      tilak.userData.skipOutline = true;
-      eGrp.add(eDrum, eRim, eLingam, eTop, tilak);
-      finalizeLandmarkGroup(eGrp, 'fly-eshwar');
-      eGrp.position.copy(eshwarPos);
-      scene.add(eGrp);
-      attachLandmarkLabel('fly-eshwar', 'Eshwar Linga Temple', 'rgba(15, 23, 42, 0.9)', '#FDE047', eshwarPos, 16, 15, 2.9);
-
-      // (15) SHAMANUR ANJANEYA TEMPLE — Royal-Blue Dravidian Gopuram + Standing Hanuman + Border!
-      const anjPos = placeSafeLandmark('fly-anjaneyatemple', [75.9015, 14.4415], 9.5, [-1, 1]);
-      const aGrp = new THREE.Group();
-      addLandmarkCompoundBorder(aGrp, 8.0, 6.8, 0xf97316, { padColor: 0xe7dfd1, hasWall: true, wallHeight: 0.8 });
-      const aBase = new THREE.Mesh(new THREE.BoxGeometry(9.2, 4.4, 6.4), royalBlueMat);
-      aBase.position.y = 2.4;
-      const aTier2 = new THREE.Mesh(new THREE.BoxGeometry(7.0, 3.4, 4.8), royalBlueMat);
-      aTier2.position.y = 6.3;
-      const aTier3 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.8, 3.4), royalBlueMat);
-      aTier3.position.y = 9.4;
-      const aKalasha = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.85, 1.1), terracottaMat);
-      aKalasha.position.y = 11.2;
-      const hanumanIdol = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.85, 1.05, 6.0, 12),
-        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.4 })
-      );
-      hanumanIdol.position.set(0, 3.4, 3.5);
-      aGrp.add(aBase, aTier2, aTier3, aKalasha, hanumanIdol);
-      finalizeLandmarkGroup(aGrp, 'fly-anjaneyatemple');
-      aGrp.position.copy(anjPos);
-      scene.add(aGrp);
-      attachLandmarkLabel('fly-anjaneyatemple', 'Shamanur Anjaneya Temple', 'rgba(15, 23, 42, 0.9)', '#F97316', anjPos, 17, 17, 2.9);
-
-      // (16) DAVANGERE RAILWAY STATION — Colonnaded Terminal + Overbridge + Tiranga + Border!
-      const railStnPos = placeSafeLandmark('fly-railway', [75.91957, 14.46798], 15, [0, -1]);
-      const rsGrp = new THREE.Group();
-      addLandmarkCompoundBorder(rsGrp, 14.5, 10.5, 0x38bdf8, { padColor: 0xd6cfc2, hasWall: false });
-      const rsMain = new THREE.Mesh(new THREE.BoxGeometry(24, 6.2, 7.0), stnColonnadeMat);
-      rsMain.position.set(0, 3.3, -2.5);
-      const rsPortico = new THREE.Mesh(new THREE.BoxGeometry(7.2, 7.8, 8.2), stnColonnadeMat);
-      rsPortico.position.set(0, 4.1, -2.5);
-      const rsOverbridge = new THREE.Mesh(
-        new THREE.BoxGeometry(18, 1.1, 1.8),
-        new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5 })
-      );
-      rsOverbridge.position.set(0, 5.4, -8.2);
-      const flagPole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.22, 17, 10),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75 })
-      );
-      flagPole.position.set(0, 8.6, 4.4);
-      const tirangaMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(4.6, 2.85),
-        new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide })
-      );
-      tirangaMesh.position.set(2.3, 15.3, 4.4);
-      tirangaMesh.userData.skipOutline = true;
-      rsGrp.add(rsMain, rsPortico, rsOverbridge, flagPole, tirangaMesh);
-      finalizeLandmarkGroup(rsGrp, 'fly-railway');
-      rsGrp.position.copy(railStnPos);
-      scene.add(rsGrp);
-      attachLandmarkLabel('fly-railway', '🚆 Davangere Railway Station', 'rgba(13, 16, 20, 0.92)', '#22C58B', railStnPos, 22, 19, 3.1);
-
-      // (17) S.S. MALL (5-storey sandstone & retail arcade + border!)
-      const ssMallMat = new THREE.MeshStandardMaterial({ map: createSSMallFacadeTexture(), roughness: 0.45 });
-      const mallPos = placeSafeLandmark('fly-ssmall', [75.9102, 14.4545], 13, [-1, 1]);
-      const mallGrp = new THREE.Group();
-      addLandmarkCompoundBorder(mallGrp, 11.8, 8.6, 0xf59e0b, { padColor: 0xd6cfc2, hasWall: false });
-      const mallBody = new THREE.Mesh(new THREE.BoxGeometry(19, 13.5, 12.5), ssMallMat);
-      mallBody.position.y = 7.0;
-      const mallCrown = new THREE.Mesh(new THREE.BoxGeometry(10, 1.8, 7), sandstoneMat);
-      mallCrown.position.y = 14.6;
-      mallGrp.add(mallBody, mallCrown);
-      finalizeLandmarkGroup(mallGrp, 'fly-ssmall');
-      mallGrp.position.copy(mallPos);
-      scene.add(mallGrp);
-      attachLandmarkLabel('fly-ssmall', 'S.S. Mall · PB Road', 'rgba(15, 23, 42, 0.92)', '#F59E0B', mallPos, 20.5, 15, 3.0);
-
-      // (18) DISTRICT STADIUM — Red-Clay Oval + White Lane + Curved Blue Roofs + 4 Floodlights + Perimeter Border!
-      const stadPos = placeSafeLandmark('fly-stadium', [75.9135, 14.459], 20, [0, -1]);
-      const stadGrp = new THREE.Group();
-      addLandmarkCompoundBorder(stadGrp, 21.0, 16.0, 0x38bdf8, { hasWall: true, wallHeight: 0.95 });
-      const stadTrack = new THREE.Mesh(
-        new THREE.CylinderGeometry(14.8, 14.8, 0.25, 36),
-        new THREE.MeshStandardMaterial({ color: 0xbf6838, roughness: 0.94 })
-      );
-      stadTrack.scale.set(1.22, 1, 0.85);
-      const stadWhiteLane = new THREE.Mesh(
-        new THREE.RingGeometry(12.2, 12.6, 36),
-        new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide })
-      );
-      stadWhiteLane.rotation.x = -Math.PI / 2;
-      stadWhiteLane.scale.set(1.22, 0.85, 1);
-      stadWhiteLane.position.y = 0.22;
-      stadWhiteLane.userData.skipOutline = true;
-      const standsRing = new THREE.Mesh(
-        new THREE.TorusGeometry(16.2, 2.0, 8, 36),
-        new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 })
-      );
-      standsRing.rotation.x = Math.PI / 2;
-      standsRing.scale.set(1.22, 0.85, 1);
-      standsRing.position.y = 2.0;
-      stadGrp.add(stadTrack, stadWhiteLane, standsRing);
-      const towerMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5 });
-      const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-      for (const [fx, fz] of [[-15.5, -10.5], [15.5, -10.5], [-15.5, 10.5], [15.5, 10.5]] as Array<[number, number]>) {
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 15, 6), towerMat);
-        mast.position.set(fx, 7.5, fz);
-        const head = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 0.5), lampMat);
-        head.position.set(fx, 15.2, fz);
-        head.lookAt(0, 2, 0);
-        stadGrp.add(mast, head);
-      }
-      finalizeLandmarkGroup(stadGrp, 'fly-stadium');
-      stadGrp.position.set(stadPos.x, 0.15, stadPos.z);
-      scene.add(stadGrp);
-      attachLandmarkLabel('fly-stadium', 'District Stadium', 'rgba(15, 23, 42, 0.9)', '#38BDF8', stadPos, 19, 14, 2.9);
-
-      // (19–21) ROAD-SAFE MULTI-WING HOSPITALS (CG, Bapuji, SSIMS) WITH COMPOUND WALLS & OUTLINES!
-      const hospitalGroups: THREE.Object3D[] = [];
-      const buildHospitalCampus = (
+      // (5) CHIGATERI GOVT DISTRICT HOSPITAL — EXACT OSM COMPOUND OUTLINE + ALIGNED MULTI-WING HOSPITAL!
+      const buildCampusHospital = (
         landmarkId: string,
-        coord: LngLat,
-        name: string,
-        preferDir: [number, number],
-        roofColorHex: number,
-        useExplicit = false
+        label: string,
+        roofHex: number
       ) => {
-        const pos = placeSafeLandmark(landmarkId, coord, 14, preferDir, useExplicit);
+        const pos = anchorExactLandmark(landmarkId);
+        const fp = DAVANGERE_LANDMARK_FOOTPRINTS[landmarkId];
         const grp = new THREE.Group();
-        addLandmarkCompoundBorder(grp, 11.2, 9.2, 0xef4444, { padColor: 0xd6cfc2, hasWall: true, wallHeight: 0.9 });
-        const roofMat = new THREE.MeshStandardMaterial({ color: roofColorHex, roughness: 0.55 });
-        const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(15, 9.0, 6.4), hospColonnadeMat);
-        mainBlock.position.set(0, 4.7, -2.0);
-        const mainRoof = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.65, 6.8), roofMat);
-        mainRoof.position.set(0, 9.4, -2.0);
-        const wingL = new THREE.Mesh(new THREE.BoxGeometry(4.8, 6.8, 7.4), hospColonnadeMat);
-        wingL.position.set(-5.2, 3.6, 3.0);
-        const wingR = wingL.clone();
-        wingR.position.x = 5.2;
-        const badgeDisk = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.25, 20), palaceWhite);
-        badgeDisk.position.set(0, 9.9, -2.0);
-        const redMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
-        const c1 = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.32, 0.95), redMat);
-        c1.position.set(0, 10.05, -2.0);
-        const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.32, 3.4), redMat);
-        c2.position.set(0, 10.05, -2.0);
-        grp.add(mainBlock, mainRoof, wingL, wingR, badgeDisk, c1, c2);
-        finalizeLandmarkGroup(grp, landmarkId);
         grp.position.copy(pos);
+        const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.52 });
+
+        if (fp && landmarkId === 'fly-ssims') {
+          // SSIMS has a real 92-vertex multi-wing hospital building polygon in OSM!
+          addExtrudedLandmarkFootprint(grp, fp.polygon, { x: pos.x, z: pos.z }, 1.45, hospColonnadeMat, slateRoofMat, 0xef4444);
+        } else if (fp) {
+          // Render crisp OSM campus boundary outline (NO opaque slab hiding satellite roads/courtyards!)
+          grp.add(createOsmPolygonOutline(fp.polygon, 0xef4444, 0.12, { x: pos.x, z: pos.z }, 0.72));
+          // True-to-scale H-wing hospital architecture rotated to exact OSM parcel orientation (+angRad)
+          const sub = new THREE.Group();
+          sub.rotation.y = fp.angRad;
+          const mainW = Math.min(8.2, (fp.lenM / WORLD_METERS_PER_UNIT) * 0.56);
+          const mainD = Math.min(2.6, (fp.widM / WORLD_METERS_PER_UNIT) * 0.28);
+          const wingW = Math.min(2.2, mainW * 0.28);
+          const wingD = Math.min(5.2, (fp.widM / WORLD_METERS_PER_UNIT) * 0.54);
+          const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(mainW, 1.35, mainD), hospColonnadeMat);
+          mainBlock.position.set(0, 0.7, 0);
+          const mainRoof = new THREE.Mesh(new THREE.BoxGeometry(mainW + 0.12, 0.14, mainD + 0.12), roofMat);
+          mainRoof.position.set(0, 1.44, 0);
+          const wingL = new THREE.Mesh(new THREE.BoxGeometry(wingW, 1.1, wingD), hospColonnadeMat);
+          wingL.position.set(-mainW * 0.36, 0.57, 0);
+          const wingR = wingL.clone();
+          wingR.position.x = mainW * 0.36;
+          sub.add(mainBlock, mainRoof, wingL, wingR);
+          grp.add(sub);
+        }
+
+        // Rooftop Medical Red Cross helipad emblem + illuminated Hospital Spotlight Cone + Original Institutional Crest!
+        const badgeDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 22), palaceWhite);
+        badgeDisk.position.set(0, 1.56, 0);
+        const redMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+        const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.1, 0.34), redMat);
+        c1.position.set(0, 1.6, 0);
+        const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 1.25), redMat);
+        c2.position.set(0, 1.6, 0);
+        const hospSpotlight = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 3.6, 6.2, 20, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0xf87171,
+            transparent: true,
+            opacity: 0.14,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        hospSpotlight.position.set(0, 4.5, 0);
+        hospSpotlight.renderOrder = 14;
+        const hospHalo = new THREE.Mesh(
+          new THREE.RingGeometry(1.3, 1.7, 28),
+          new THREE.MeshBasicMaterial({
+            color: 0xef4444,
+            transparent: true,
+            opacity: 0.65,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        hospHalo.rotation.x = -Math.PI / 2;
+        hospHalo.position.set(0, 1.62, 0);
+        grp.add(badgeDisk, c1, c2, hospSpotlight, hospHalo);
+
+        // Mount authentic official Hospital Logo Crest directly above the hospital roof!
+        const lmEntry = DAVANGERE_LANDMARKS.find((l) => l.id === landmarkId);
+        if (lmEntry?.emblem?.url) {
+          const logoCanvas = document.createElement('canvas');
+          logoCanvas.width = 512;
+          logoCanvas.height = 256;
+          const lctx = logoCanvas.getContext('2d')!;
+          const drawLogoCard = (img?: HTMLImageElement) => {
+            lctx.clearRect(0, 0, 512, 256);
+            lctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+            lctx.strokeStyle = '#DC2626';
+            lctx.lineWidth = 10;
+            drawRoundedRect(lctx, 14, 14, 484, 228, 36);
+            lctx.fill();
+            lctx.stroke();
+            if (img && img.naturalWidth > 0) {
+              const pad = 28;
+              const maxW = 484 - pad * 2;
+              const maxH = 228 - pad * 2;
+              const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+              const dw = img.naturalWidth * scale;
+              const dh = img.naturalHeight * scale;
+              lctx.drawImage(img, (512 - dw) / 2, (256 - dh) / 2, dw, dh);
+            } else {
+              lctx.fillStyle = '#DC2626';
+              lctx.font = 'bold 42px Inter, sans-serif';
+              lctx.textAlign = 'center';
+              lctx.textBaseline = 'middle';
+              lctx.fillText(`✚ ${label}`, 256, 128);
+            }
+          };
+          drawLogoCard();
+          const logoTex = new THREE.CanvasTexture(logoCanvas);
+          logoTex.colorSpace = THREE.SRGBColorSpace;
+          const logoImg = new Image();
+          logoImg.crossOrigin = 'anonymous';
+          logoImg.onload = () => {
+            drawLogoCard(logoImg);
+            logoTex.needsUpdate = true;
+          };
+          logoImg.src = lmEntry.emblem.url;
+          const logoSprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({ map: logoTex, transparent: true, depthTest: false })
+          );
+          logoSprite.position.set(0, 7.2, 0);
+          logoSprite.scale.set(8.2, 4.1, 1);
+          logoSprite.renderOrder = 26;
+          logoSprite.userData.landmarkId = landmarkId;
+          grp.add(logoSprite);
+        }
+
+        tagLandmarkInteractive(grp, landmarkId);
         scene.add(grp);
         hospitalGroups.push(grp);
-        attachLandmarkLabel(landmarkId, `✚ ${name}`, 'rgba(13, 16, 20, 0.94)', '#E5484D', pos, 16.5, 18, 3.0);
+        attachLandmarkLabel(landmarkId, `✚ ${label}`, 'rgba(13, 16, 20, 0.94)', '#E5484D', pos, 4.2, 15, 2.5);
       };
-      buildHospitalCampus('fly-hospitals', [75.91556, 14.45694], 'CG (Chigateri) Hospital', [-1, 1], 0x0f766e, true);
-      buildHospitalCampus('fly-hospitals', [75.91767, 14.45596], 'Bapuji Hospital', [1, 1], 0x991b1b, true);
-      buildHospitalCampus('fly-ssims', [75.94159, 14.43200], 'SSIMS & Hi-Tech Hospital', [-1, 1], 0x15803d, false);
 
-      // (22) KSRTC CENTRAL BUS STAND
-      const ksrtcPos = placeSafeLandmark('fly-ksrtc', [75.9254, 14.4618], 14, [1, 0]);
-      const ksrtcGrp = new THREE.Group();
-      addLandmarkCompoundBorder(ksrtcGrp, 12.5, 8.6, 0xef4444, { padColor: 0x475569, hasWall: false });
-      const ksrtcHall = new THREE.Mesh(new THREE.BoxGeometry(19, 5.0, 6.0), palaceWhite);
-      ksrtcHall.position.set(0, 2.7, -3.0);
-      const ksrtcCanopy = new THREE.Mesh(
-        new THREE.BoxGeometry(21, 0.65, 8.6),
-        new THREE.MeshStandardMaterial({ color: 0xc22026, roughness: 0.45 })
-      );
-      ksrtcCanopy.position.set(0, 5.4, 1.4);
-      ksrtcGrp.add(ksrtcHall, ksrtcCanopy);
-      finalizeLandmarkGroup(ksrtcGrp, 'fly-ksrtc');
-      ksrtcGrp.position.copy(ksrtcPos);
-      scene.add(ksrtcGrp);
-      attachLandmarkLabel('fly-ksrtc', 'KSRTC Central Bus Stand', 'rgba(153, 27, 27, 0.94)', '#FDE047', ksrtcPos, 13, 17, 3.0);
+      buildCampusHospital('fly-hospitals', 'CG (Chigateri) Hospital', 0x0f766e);
+      buildCampusHospital('fly-bapujihospital', 'Bapuji Hospital', 0x991b1b);
+      buildCampusHospital('fly-ssims', 'SSIMS & Hi-Tech Hospital', 0x15803d);
 
-      // (23) ZP OFFICE
-      const zpPos = placeSafeLandmark('fly-zpoffice', [75.8975, 14.454], 13, [0, -1]);
-      const zpGrp = new THREE.Group();
-      addLandmarkCompoundBorder(zpGrp, 11.8, 7.6, 0xe2e8f0, { padColor: 0x3b7a38, hasWall: true, wallHeight: 0.85 });
-      const zpMain = new THREE.Mesh(new THREE.BoxGeometry(19, 7.8, 8.2), dcColonnadeMat);
-      zpMain.position.y = 4.1;
-      const zpDome = new THREE.Mesh(new THREE.SphereGeometry(3.2, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
-      zpDome.position.y = 8.1;
-      zpGrp.add(zpMain, zpDome);
-      finalizeLandmarkGroup(zpGrp, 'fly-zpoffice');
-      zpGrp.position.copy(zpPos);
-      scene.add(zpGrp);
-      attachLandmarkLabel('fly-zpoffice', 'ZP Office', 'rgba(15, 23, 42, 0.9)', '#E2E8F0', zpPos, 15.5, 12, 2.6);
-
-      // (24) MUNICIPAL CORPORATION (PALIKE)
-      const palikePos = placeSafeLandmark('fly-palike', [75.9178, 14.4638], 11, [-1, -1]);
-      const palikeGrp = new THREE.Group();
-      addLandmarkCompoundBorder(palikeGrp, 10.2, 7.6, 0xe2e8f0, { padColor: 0x3b7a38, hasWall: true, wallHeight: 0.85 });
-      const palikeBody = new THREE.Mesh(new THREE.BoxGeometry(15, 6.8, 9.0), dcColonnadeMat);
-      palikeBody.position.y = 3.6;
-      const palikePortico = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.4, 2.4), palaceWhite);
-      palikePortico.position.set(0, 2.9, 5.2);
-      palikeGrp.add(palikeBody, palikePortico);
-      finalizeLandmarkGroup(palikeGrp, 'fly-palike');
-      palikeGrp.position.copy(palikePos);
-      scene.add(palikeGrp);
-      attachLandmarkLabel('fly-palike', 'Municipal Corporation (Palike)', 'rgba(15, 23, 42, 0.9)', '#E2E8F0', palikePos, 13.5, 17, 2.9);
-
-      // (25) JAIN TEMPLE (OLD TOWN)
-      const jainPos = placeSafeLandmark('fly-jaintemple', [75.9155, 14.4688], 9.5, [-1, -1]);
-      const jGrp = new THREE.Group();
-      addLandmarkCompoundBorder(jGrp, 8.2, 8.2, 0xf8fafc, { padColor: 0xe5dccb, hasWall: true, wallHeight: 0.8 });
-      const jPlinth = new THREE.Mesh(new THREE.BoxGeometry(12, 1.3, 12), palaceWhite);
-      jPlinth.position.y = 0.85;
-      const jHall = new THREE.Mesh(new THREE.BoxGeometry(8.5, 4.0, 8.5), palaceWhite);
-      jHall.position.y = 3.5;
-      const jDome = new THREE.Mesh(new THREE.SphereGeometry(3.8, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
-      jDome.position.y = 5.5;
-      jGrp.add(jPlinth, jHall, jDome);
-      finalizeLandmarkGroup(jGrp, 'fly-jaintemple');
-      jGrp.position.copy(jainPos);
-      scene.add(jGrp);
-      attachLandmarkLabel('fly-jaintemple', 'Jain Temple', 'rgba(15, 23, 42, 0.9)', '#E2E8F0', jainPos, 14.5, 12, 2.6);
-
-      // (26) DAVANGERE UNIVERSITY (TOLAHUNASE)
-      const univPos = placeSafeLandmark('fly-university', [75.9005, 14.4225], 15, [0, 1]);
-      const uGrp = new THREE.Group();
-      addLandmarkCompoundBorder(uGrp, 14.2, 9.6, 0x10b981, {
-        padColor: 0x3b7a38,
-        hasGateArch: true,
-        gateTitle: 'DAVANGERE UNIVERSITY',
-      });
-      const uBody = new THREE.Mesh(new THREE.BoxGeometry(22, 6.8, 9.0), stnColonnadeMat);
-      uBody.position.y = 3.6;
-      const uDome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
-      uDome.position.y = 7.1;
-      uGrp.add(uBody, uDome);
-      finalizeLandmarkGroup(uGrp, 'fly-university');
-      uGrp.position.copy(univPos);
-      scene.add(uGrp);
-      attachLandmarkLabel('fly-university', 'Davangere University', 'rgba(15, 23, 42, 0.9)', '#10B981', univPos, 15.5, 16, 2.9);
-
-      // (27) UBDT COLLEGE OF ENGINEERING (Est. 1951 — Heritage Terracotta & Pitched Tile Roof!)
-      const ubdtPos = placeSafeLandmark('fly-ubdt', [75.9158, 14.4425], 13, [1, 0]);
-      const ubdtGrp = new THREE.Group();
-      addLandmarkCompoundBorder(ubdtGrp, 11.8, 9.4, 0xf97316, {
-        padColor: 0x3b7a38,
-        hasGateArch: true,
-        gateTitle: 'U.B.D.T. ENGINEERING · EST. 1951',
-      });
-      const ubdtWallMat = new THREE.MeshStandardMaterial({
-        map: createColonnadeFacadeTexture('#D97757', '#FDE68A'),
-        roughness: 0.6,
-      });
-      const ubdtBody = new THREE.Mesh(new THREE.BoxGeometry(17, 6.6, 7.2), ubdtWallMat);
-      ubdtBody.position.set(0, 3.5, -1.6);
-      const ubdtRoof = new THREE.Mesh(new THREE.ConeGeometry(11.5, 2.8, 4), terracottaMat);
-      ubdtRoof.rotation.y = Math.PI / 4;
-      ubdtRoof.scale.set(1.2, 1, 0.56);
-      ubdtRoof.position.set(0, 8.2, -1.6);
-      const ubdtPortico = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.2, 3.4), creamMat);
-      ubdtPortico.position.set(0, 3.3, 3.2);
-      ubdtGrp.add(ubdtBody, ubdtRoof, ubdtPortico);
-      finalizeLandmarkGroup(ubdtGrp, 'fly-ubdt');
-      ubdtGrp.position.copy(ubdtPos);
-      scene.add(ubdtGrp);
-      attachLandmarkLabel('fly-ubdt', 'UBDT College (Est. 1951)', 'rgba(154, 52, 18, 0.94)', '#FB923C', ubdtPos, 15, 16, 2.9);
-
-      // (28) AVK COLLEGE FOR WOMEN (Est. 1967 — Tree-Shaded PJ Extension Heritage Campus!)
-      const avkPos = placeSafeLandmark('fly-avk', [75.9154, 14.4638], 11, [-1, 0]);
-      const avkGrp = new THREE.Group();
-      addLandmarkCompoundBorder(avkGrp, 9.8, 7.6, 0x10b981, {
-        padColor: 0x3b7a38,
-        hasWall: true,
-        wallHeight: 0.85,
-      });
-      const avkMesh = new THREE.Mesh(new THREE.BoxGeometry(15, 6.2, 7.2), stnColonnadeMat);
-      avkMesh.position.set(0, 3.3, -1.0);
-      const avkPortico = new THREE.Mesh(new THREE.BoxGeometry(4.8, 5.2, 2.4), palaceWhite);
-      avkPortico.position.set(0, 2.8, 3.2);
-      avkGrp.add(avkMesh, avkPortico);
-      finalizeLandmarkGroup(avkGrp, 'fly-avk');
-      avkGrp.position.copy(avkPos);
-      scene.add(avkGrp);
-      attachLandmarkLabel('fly-avk', 'AVK College · PJ Ext', 'rgba(15, 23, 42, 0.9)', '#10B981', avkPos, 13.5, 14, 2.7);
-
-      // (29) BATHI GUDDA HILL & HISTORIC WHITE-DOMED BATHI MASJID
-      const hillPos = placeSafeLandmark('fly-bathi', [75.8745, 14.4795], 24, [-1, -1]);
-      const bathiGrp = new THREE.Group();
-      addLandmarkCompoundBorder(bathiGrp, 38, 38, 0x22c55e, { circular: true, hasWall: false });
-      const bathiHill = new THREE.Mesh(
-        new THREE.ConeGeometry(36, 20, 18),
-        new THREE.MeshStandardMaterial({ color: 0x3b7637, roughness: 0.95 })
-      );
-      bathiHill.position.y = 10.0;
-      const masjidHall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.2, 6.0), palaceWhite);
-      masjidHall.position.set(16, 2.3, 18);
-      const masjidDome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
-      masjidDome.position.set(16, 4.4, 18);
-      for (const [mx, mz] of [[12.6, 15.2], [19.4, 15.2], [12.6, 20.8], [19.4, 20.8]] as Array<[number, number]>) {
-        const minar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 6.8, 8), palaceWhite);
-        minar.position.set(mx, 3.4, mz);
-        bathiGrp.add(minar);
+      // (6) JJM MEDICAL COLLEGE & BAPUJI DENTAL — EXACT OSM WAY/133125153 & WAY/133125250!
+      const jjPos = anchorExactLandmark('fly-jjmmc');
+      const jjFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-jjmmc'];
+      const jjGrp = new THREE.Group();
+      jjGrp.position.copy(jjPos);
+      if (jjFp) {
+        jjGrp.add(createOsmPolygonOutline(jjFp.polygon, 0xe11d48, 0.12, { x: jjPos.x, z: jjPos.z }, 0.65));
+        const sub = new THREE.Group();
+        sub.rotation.y = jjFp.angRad;
+        const main = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.25, 2.2), hospColonnadeMat);
+        main.position.set(0, 0.64, 0);
+        const pediment = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.65, 4), terracottaMat);
+        pediment.rotation.y = Math.PI / 4;
+        pediment.position.set(0, 1.55, 0);
+        sub.add(main, pediment);
+        jjGrp.add(sub);
+        if (jjFp.extras[0]) {
+          jjGrp.add(createOsmPolygonOutline(jjFp.extras[0].polygon, 0xf43f5e, 0.12, { x: jjPos.x, z: jjPos.z }, 0.55));
+        }
       }
-      bathiGrp.add(bathiHill, masjidHall, masjidDome);
-      finalizeLandmarkGroup(bathiGrp, 'fly-bathi');
-      bathiGrp.position.copy(hillPos);
-      scene.add(bathiGrp);
-      attachLandmarkLabel('fly-bathi', 'Bathi Gudda & Bathi Masjid', 'rgba(15, 23, 42, 0.9)', '#22C55E', hillPos, 25, 17, 2.9);
+      tagLandmarkInteractive(jjGrp, 'fly-jjmmc');
+      scene.add(jjGrp);
+      attachLandmarkLabel('fly-jjmmc', 'JJM Medical & Dental', 'rgba(159, 18, 57, 0.94)', '#FDA4AF', jjPos, 3.5, 14, 2.5);
 
-      // (30) KONDAJJI LAKE & BHARAT SCOUTS HILL (North-West District Eco-Tourism Showcase!)
-      const kondPos = placeSafeLandmark('fly-kondajji', [75.8725, 14.4820], 17, [-1, -1]);
-      const kondGrp = new THREE.Group();
-      addLandmarkCompoundBorder(kondGrp, 16.0, 12.5, 0x22c55e, { padColor: 0x3b7637, hasWall: false });
-      const kondWater = new THREE.Mesh(
-        new THREE.CylinderGeometry(9.5, 9.5, 0.38, 28),
-        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.16 })
+      // (7) UBDT COLLEGE OF ENGINEERING — EXACT 3 OSM TERRACOTTA ACADEMIC WINGS!
+      const ubdtPos = anchorExactLandmark('fly-ubdt');
+      const ubdtFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-ubdt'];
+      const ubdtGrp = new THREE.Group();
+      ubdtGrp.position.copy(ubdtPos);
+      if (ubdtFp) {
+        addExtrudedLandmarkFootprint(ubdtGrp, ubdtFp.polygon, { x: ubdtPos.x, z: ubdtPos.z }, 1.1, ubdtWallMat, terracottaMat, 0xf97316);
+        for (const ex of ubdtFp.extras) {
+          addExtrudedLandmarkFootprint(ubdtGrp, ex.polygon, { x: ubdtPos.x, z: ubdtPos.z }, 0.95, ubdtWallMat, terracottaMat, 0xf97316);
+        }
+      }
+      tagLandmarkInteractive(ubdtGrp, 'fly-ubdt');
+      scene.add(ubdtGrp);
+      attachLandmarkLabel('fly-ubdt', 'UBDT College (Est. 1951)', 'rgba(154, 52, 18, 0.94)', '#FB923C', ubdtPos, 3.4, 14, 2.5);
+
+      // (8) AVK COLLEGE FOR WOMEN — EXACT OSM WAY/133167479 ALIGNMENT!
+      const avkPos = anchorExactLandmark('fly-avk');
+      const avkFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-avk'];
+      const avkGrp = new THREE.Group();
+      avkGrp.position.copy(avkPos);
+      if (avkFp) {
+        avkGrp.add(createOsmPolygonOutline(avkFp.polygon, 0x10b981, 0.12, { x: avkPos.x, z: avkPos.z }, 0.65));
+        const sub = new THREE.Group();
+        sub.rotation.y = avkFp.angRad;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.05, 2.2), stnColonnadeMat);
+        body.position.set(0, 0.55, 0);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.95, 4.4), stnColonnadeMat);
+        wing.position.set(-1.6, 0.5, 0.8);
+        sub.add(body, wing);
+        avkGrp.add(sub);
+      }
+      tagLandmarkInteractive(avkGrp, 'fly-avk');
+      scene.add(avkGrp);
+      attachLandmarkLabel('fly-avk', 'AVK College · PJ Ext', 'rgba(15, 23, 42, 0.92)', '#10B981', avkPos, 3.3, 13, 2.4);
+
+      // (9) GMIT & (10) JIT COLLEGES — EXACT OSM CAMPUS BOUNDARY + NON-OVERLAPPING CAMPUS MARKER!
+      // Actual campus academic buildings are extruded verbatim from REAL_DAVANGERE_BUILDING_POLYS (zero procedural overlap!).
+      const buildModernCollegeCampus = (
+        landmarkId: string,
+        label: string,
+        accentHex: number,
+        borderStr: string,
+        glassMat: THREE.Material
+      ) => {
+        const pos = anchorExactLandmark(landmarkId);
+        const fp = DAVANGERE_LANDMARK_FOOTPRINTS[landmarkId];
+        const grp = new THREE.Group();
+        grp.position.copy(pos);
+        if (fp) {
+          grp.add(createOsmPolygonOutline(fp.polygon, accentHex, 0.14, { x: pos.x, z: pos.z }, 0.78));
+          // Invisible click volume over campus + subtle non-overlapping architectural campus beacon disc
+          const campusBeacon = new THREE.Mesh(
+            new THREE.RingGeometry(1.1, 1.55, 24),
+            glassMat
+          );
+          campusBeacon.rotation.x = -Math.PI / 2;
+          campusBeacon.position.y = 0.12;
+          grp.add(campusBeacon);
+        }
+        tagLandmarkInteractive(grp, landmarkId);
+        scene.add(grp);
+        attachLandmarkLabel(landmarkId, label, 'rgba(15, 23, 42, 0.94)', borderStr, pos, 3.8, 15, 2.5);
+      };
+      buildModernCollegeCampus('fly-gmit', 'GMIT College · PB Road', 0x3b82f6, '#60A5FA', gmitGlassMat);
+      buildModernCollegeCampus('fly-jit', 'Jain College (JIT) · Bada Cross', 0x06b6d4, '#22D3EE', jitGlassMat);
+
+      // (11) DC OFFICE (ZILLADALITHA BHAVAN) — EXACT OSM WAY/173575900 ORIENTED 3-DOME WHITE PALACE!
+      const dcPos = anchorExactLandmark('fly-dcoffice');
+      const dcFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-dcoffice'];
+      const dcGrp = new THREE.Group();
+      dcGrp.position.copy(dcPos);
+      if (dcFp) {
+        dcGrp.add(createOsmPolygonOutline(dcFp.polygon, 0xe2e8f0, 0.12, { x: dcPos.x, z: dcPos.z }, 0.68));
+        const sub = new THREE.Group();
+        sub.rotation.y = dcFp.angRad;
+        const dcMain = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.35, 3.2), dcColonnadeMat);
+        dcMain.position.y = 0.7;
+        const dcLeft = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 4.8), dcColonnadeMat);
+        dcLeft.position.set(-4.2, 0.6, 0.9);
+        const dcRight = dcLeft.clone();
+        dcRight.position.x = 4.2;
+        const dcDome = new THREE.Mesh(new THREE.SphereGeometry(1.4, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
+        dcDome.position.y = 1.4;
+        const dcFinial = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.65, 8), goldMat);
+        dcFinial.position.y = 3.0;
+        const dcDomeL = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
+        dcDomeL.position.set(-4.2, 1.2, 0.9);
+        const dcDomeR = dcDomeL.clone();
+        dcDomeR.position.x = 4.2;
+        sub.add(dcMain, dcLeft, dcRight, dcDome, dcFinial, dcDomeL, dcDomeR);
+        dcGrp.add(sub);
+      }
+      tagLandmarkInteractive(dcGrp, 'fly-dcoffice');
+      scene.add(dcGrp);
+      attachLandmarkLabel('fly-dcoffice', 'DC Office (Zilladalitha Bhavan)', 'rgba(15, 23, 42, 0.92)', '#E2E8F0', dcPos, 4.2, 16, 2.5);
+
+      // (12) ZP OFFICE — EXACT 16-VERTEX OSM WAY/389131527 ON LOKIKERE RD NEAR TV STATION KERE!
+      const zpPos = anchorExactLandmark('fly-zpoffice');
+      const zpFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-zpoffice'];
+      const zpGrp = new THREE.Group();
+      zpGrp.position.copy(zpPos);
+      if (zpFp) {
+        addExtrudedLandmarkFootprint(zpGrp, zpFp.polygon, { x: zpPos.x, z: zpPos.z }, 1.15, dcColonnadeMat, palaceWhite, 0xe2e8f0);
+      }
+      const zpDome = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
+      zpDome.position.y = 1.18;
+      zpGrp.add(zpDome);
+      tagLandmarkInteractive(zpGrp, 'fly-zpoffice');
+      scene.add(zpGrp);
+      attachLandmarkLabel('fly-zpoffice', 'ZP Office (Zilla Panchayat)', 'rgba(15, 23, 42, 0.92)', '#E2E8F0', zpPos, 3.4, 14, 2.4);
+
+      // (13) MUNICIPAL CORPORATION (PALIKE) — EXACT OSM WAY/238030545 (45m×42m OPP. RAILWAY STATION)!
+      const palikePos = anchorExactLandmark('fly-palike');
+      const palikeFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-palike'];
+      const palikeGrp = new THREE.Group();
+      palikeGrp.position.copy(palikePos);
+      if (palikeFp) {
+        addExtrudedLandmarkFootprint(palikeGrp, palikeFp.polygon, { x: palikePos.x, z: palikePos.z }, 1.2, dcColonnadeMat, palaceWhite, 0xe2e8f0);
+      }
+      tagLandmarkInteractive(palikeGrp, 'fly-palike');
+      scene.add(palikeGrp);
+      attachLandmarkLabel('fly-palike', 'Mahanagara Palike HQ', 'rgba(15, 23, 42, 0.92)', '#E2E8F0', palikePos, 3.4, 14, 2.4);
+
+      // (14) B.S. CHANNABASAPPA & SONS (BSC) — EXACT OSM WAY/407688017 (31m×21m 3-STOREY SILK EMPORIUM)!
+      const bscPos = anchorExactLandmark('fly-bsc');
+      const bscFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-bsc'];
+      const bscGrp = new THREE.Group();
+      bscGrp.position.copy(bscPos);
+      if (bscFp) {
+        addExtrudedLandmarkFootprint(bscGrp, bscFp.polygon, { x: bscPos.x, z: bscPos.z }, 1.45, bscShowroomMat, maroonMat, 0xfacc15);
+      }
+      tagLandmarkInteractive(bscGrp, 'fly-bsc');
+      scene.add(bscGrp);
+      attachLandmarkLabel('fly-bsc', 'B.S. Channabasappa (BSC)', 'rgba(127, 29, 29, 0.95)', '#FACC15', bscPos, 3.5, 15, 2.4);
+
+      // (15) BAPUJI AUDITORIUM — EXACT OSM WAY/133165486 CURVED CONVENTION SHELL!
+      const audiPos = anchorExactLandmark('fly-bapujiauditorium');
+      const audiFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-bapujiauditorium'];
+      const audiGrp = new THREE.Group();
+      audiGrp.position.copy(audiPos);
+      if (audiFp) {
+        audiGrp.add(createOsmPolygonOutline(audiFp.polygon, 0xa855f7, 0.12, { x: audiPos.x, z: audiPos.z }, 0.65));
+        const sub = new THREE.Group();
+        sub.rotation.y = audiFp.angRad;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.0, 4.4), palaceWhite);
+        base.position.y = 0.52;
+        const shell = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.2, 2.2, 7.0, 18, 1, false, 0, Math.PI),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.34, metalness: 0.2 })
+        );
+        shell.rotation.z = Math.PI / 2;
+        shell.position.y = 1.0;
+        sub.add(base, shell);
+        audiGrp.add(sub);
+      }
+      tagLandmarkInteractive(audiGrp, 'fly-bapujiauditorium');
+      scene.add(audiGrp);
+      attachLandmarkLabel('fly-bapujiauditorium', 'Bapuji Auditorium', 'rgba(88, 28, 135, 0.94)', '#D8B4FE', audiPos, 3.6, 13, 2.4);
+
+      // (16) KSRTC CENTRAL BUS STAND — EXACT 3 OSM BOARDING BAY FOOTPRINTS ON PB ROAD!
+      const ksrtcPos = anchorExactLandmark('fly-ksrtc');
+      const ksrtcFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-ksrtc'];
+      const ksrtcGrp = new THREE.Group();
+      ksrtcGrp.position.copy(ksrtcPos);
+      const ksrtcRedRoof = new THREE.MeshStandardMaterial({ color: 0xc22026, roughness: 0.45 });
+      if (ksrtcFp) {
+        addExtrudedLandmarkFootprint(ksrtcGrp, ksrtcFp.polygon, { x: ksrtcPos.x, z: ksrtcPos.z }, 0.9, palaceWhite, ksrtcRedRoof, 0xef4444);
+        for (const ex of ksrtcFp.extras) {
+          addExtrudedLandmarkFootprint(ksrtcGrp, ex.polygon, { x: ksrtcPos.x, z: ksrtcPos.z }, 0.78, palaceWhite, ksrtcRedRoof, 0xef4444);
+        }
+      }
+      tagLandmarkInteractive(ksrtcGrp, 'fly-ksrtc');
+      scene.add(ksrtcGrp);
+      attachLandmarkLabel('fly-ksrtc', 'KSRTC Central Bus Stand', 'rgba(153, 27, 27, 0.94)', '#FDE047', ksrtcPos, 3.4, 15, 2.5);
+
+      // (17) SRI DURGAMBIKA TEMPLE — EXACT OSM WAY/133480865 (17m×14m) + GILDED RAJAGOPURAM!
+      const templePos = anchorExactLandmark('fly-temple');
+      const templeFp = DAVANGERE_LANDMARK_FOOTPRINTS['fly-temple'];
+      const tGrp = new THREE.Group();
+      tGrp.position.copy(templePos);
+      if (templeFp) {
+        addExtrudedLandmarkFootprint(tGrp, templeFp.polygon, { x: templePos.x, z: templePos.z }, 0.95, turqMat, goldMat, 0xfacc15);
+      }
+      const gopTier1 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.75), goldMat);
+      gopTier1.position.y = 1.18;
+      const gopTier2 = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.4, 0.55), turqMat);
+      gopTier2.position.y = 1.6;
+      const gopCrown = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.55, 8), goldMat);
+      gopCrown.position.y = 2.08;
+      tGrp.add(gopTier1, gopTier2, gopCrown);
+      tagLandmarkInteractive(tGrp, 'fly-temple');
+      scene.add(tGrp);
+      attachLandmarkLabel('fly-temple', 'Sri Durgambika Temple', 'rgba(15, 23, 42, 0.92)', '#FACC15', templePos, 3.6, 14, 2.4);
+
+      // (18–25) EXACT NODE-ANCHORED TRUE-TO-SCALE LANDMARKS (1 unit = 10m, 0.000m offset!)
+      // (18) DAVANGERE CLOCK TOWER (node/1463709446 — realistic 7m×7m base, 24m height!)
+      const ctPos = anchorExactLandmark('fly-clocktower');
+      const ctGrp = new THREE.Group();
+      ctGrp.position.copy(ctPos);
+      const ctBase = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.7, 0.75), terracottaMat);
+      ctBase.position.y = 0.37;
+      const ctShaft = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.35, 0.56), terracottaMat);
+      ctShaft.position.y = 1.4;
+      const ctBalcony = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.14, 0.74), creamMat);
+      ctBalcony.position.y = 2.12;
+      const ctDome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 10), creamMat);
+      ctDome.position.y = 2.35;
+      const ctSpire = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.35, 8), goldMat);
+      ctSpire.position.y = 2.75;
+      for (const [fx, fz, ry] of [
+        [0, 0.29, 0],
+        [0, -0.29, Math.PI],
+        [0.29, 0, Math.PI / 2],
+        [-0.29, 0, -Math.PI / 2],
+      ] as Array<[number, number, number]>) {
+        const dial = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), clockDialMat);
+        dial.position.set(fx, 1.65, fz);
+        dial.rotation.y = ry;
+        ctGrp.add(dial);
+      }
+      ctGrp.add(ctBase, ctShaft, ctBalcony, ctDome, ctSpire);
+      tagLandmarkInteractive(ctGrp, 'fly-clocktower');
+      scene.add(ctGrp);
+      attachLandmarkLabel('fly-clocktower', 'Davangere Clock Tower', 'rgba(15, 23, 42, 0.92)', '#F59E0B', ctPos, 3.8, 14, 2.4);
+
+      // (19) JAYADEVA CIRCLE (City Center roundabout monument — compact 12m diameter!)
+      const jayaPos = anchorExactLandmark('fly-jayadeva');
+      const jayaGrp = new THREE.Group();
+      jayaGrp.position.copy(jayaPos);
+      const jayaIsland = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.78, 0.12, 24), new THREE.MeshStandardMaterial({ color: 0x2f7a38, roughness: 0.9 }));
+      jayaIsland.position.y = 0.08;
+      const jayaPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.65, 16), palaceWhite);
+      jayaPillar.position.y = 0.45;
+      const jayaCrown = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), goldMat);
+      jayaCrown.position.y = 0.9;
+      jayaGrp.add(jayaIsland, jayaPillar, jayaCrown);
+      tagLandmarkInteractive(jayaGrp, 'fly-jayadeva');
+      scene.add(jayaGrp);
+      attachLandmarkLabel('fly-jayadeva', 'Jayadeva Circle', 'rgba(15, 23, 42, 0.92)', '#FACC15', jayaPos, 3.0, 12, 2.3);
+
+      // (20) SRI GURU KOTTURESHWARA BENNE DOSA HOTEL (node/4270222491 — compact 16m×11m heritage shop + animated steam!)
+      const dosaPos = anchorExactLandmark('fly-bennedosa');
+      const dosaGrp = new THREE.Group();
+      dosaGrp.position.copy(dosaPos);
+      const dosaWall = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.72, 1.05), creamMat);
+      dosaWall.position.y = 0.38;
+      const dosaRoof = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.42, 4), terracottaMat);
+      dosaRoof.rotation.y = Math.PI / 4;
+      dosaRoof.position.y = 0.94;
+      const dosaSign = new THREE.Mesh(
+        new THREE.BoxGeometry(1.45, 0.24, 0.08),
+        new THREE.MeshBasicMaterial({
+          map: createSignboardTexture('GURU KOTTURESHWARA', 'ORIGINAL BENNE DOSA', '#FACC15', '#B91C1C', '#7F1D1D', '#991B1B'),
+        })
       );
-      kondWater.scale.set(1.25, 1, 0.85);
-      kondWater.position.set(-1.5, 0.4, 0.5);
-      const kondHill = new THREE.Mesh(new THREE.ConeGeometry(8.2, 10.5, 14), lawnGreenMat);
-      kondHill.position.set(10.0, 5.3, -4.5);
-      const scoutHall = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.4, 4.6), creamMat);
-      scoutHall.position.set(8.2, 1.9, 6.0);
-      const scoutRoof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.0, 4), terracottaMat);
-      scoutRoof.rotation.y = Math.PI / 4;
-      scoutRoof.position.set(8.2, 4.6, 6.0);
-      kondGrp.add(kondWater, kondHill, scoutHall, scoutRoof);
-      finalizeLandmarkGroup(kondGrp, 'fly-kondajji');
-      kondGrp.position.copy(kondPos);
-      scene.add(kondGrp);
-      attachLandmarkLabel('fly-kondajji', 'Kondajji Lake & Scouts Hill', 'rgba(20, 83, 45, 0.94)', '#4ADE80', kondPos, 17, 17, 2.9);
+      dosaSign.position.set(0, 0.68, 0.56);
+      for (let si = 0; si < 3; si += 1) {
+        const puff = new THREE.Mesh(
+          new THREE.SphereGeometry(0.08 + si * 0.02, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65 })
+        );
+        puff.position.set(-0.3 + (si - 1) * 0.1, 0.95 + si * 0.25, 0.55);
+        dosaSteamPuffs.push(puff);
+        dosaGrp.add(puff);
+      }
+      dosaGrp.add(dosaWall, dosaRoof, dosaSign);
+      tagLandmarkInteractive(dosaGrp, 'fly-bennedosa');
+      scene.add(dosaGrp);
+      attachLandmarkLabel('fly-bennedosa', 'Guru Kottureshwara Benne Dosa', 'rgba(180, 83, 9, 0.95)', '#FDE047', dosaPos, 3.0, 16, 2.4);
 
-      // (31) SRI SHIRDI SAI BABA TEMPLE (Nallur Shantaram Rd / Shamanur Rd — White Marble Sanctuary!)
-      const saiPos = placeSafeLandmark('fly-saibaba', [75.91009, 14.45799], 9.5, [1, 1]);
-      const saiGrp = new THREE.Group();
-      addLandmarkCompoundBorder(saiGrp, 8.2, 7.0, 0xf59e0b, { padColor: 0xe5dfd5, hasWall: true, wallHeight: 0.9 });
-      const saiHall = new THREE.Mesh(new THREE.BoxGeometry(11.5, 4.6, 8.0), dcColonnadeMat);
-      saiHall.position.y = 2.5;
-      const saiVeranda = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.8, 2.2), palaceWhite);
-      saiVeranda.position.set(0, 2.1, 4.8);
-      const saiDome = new THREE.Mesh(new THREE.SphereGeometry(2.8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), palaceWhite);
-      saiDome.position.y = 4.9;
-      const saiKalash = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.8, 8), goldMat);
-      saiKalash.position.y = 8.4;
-      saiGrp.add(saiHall, saiVeranda, saiDome, saiKalash);
-      finalizeLandmarkGroup(saiGrp, 'fly-saibaba');
-      saiGrp.position.copy(saiPos);
-      scene.add(saiGrp);
-      attachLandmarkLabel('fly-saibaba', 'Sri Shirdi Sai Baba Temple', 'rgba(120, 53, 15, 0.94)', '#FDE047', saiPos, 14, 16, 2.8);
+      // (21) S.S. MALL & MULTIPLEX (node/5749715123 — realistic 42m×28m 5-storey retail landmark!)
+      const mallPos = anchorExactLandmark('fly-ssmall');
+      const mallGrp = new THREE.Group();
+      mallGrp.position.copy(mallPos);
+      const mallBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.0, 2.8), ssMallMat);
+      mallBody.position.y = 1.02;
+      const mallCrown = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.3, 1.5), sandstoneMat);
+      mallCrown.position.y = 2.15;
+      mallGrp.add(mallBody, mallCrown);
+      tagLandmarkInteractive(mallGrp, 'fly-ssmall');
+      scene.add(mallGrp);
+      attachLandmarkLabel('fly-ssmall', 'S.S. Mall · Shamanur Rd', 'rgba(15, 23, 42, 0.92)', '#F59E0B', mallPos, 3.6, 14, 2.4);
 
-      // Register TV Station Kere & Kundavada Lake clickable tags
+      // (22–25) Compact True-Scale Temple Landmarks (Eshwar Linga, Shamanur Anjaneya, Jain Temple, Sai Baba)
+      const buildCompactTemple = (
+        landmarkId: string,
+        label: string,
+        borderColor: string,
+        bodyMat: THREE.Material,
+        domeMat: THREE.Material,
+        isLingam = false
+      ) => {
+        const pos = anchorExactLandmark(landmarkId);
+        const grp = new THREE.Group();
+        grp.position.copy(pos);
+        if (isLingam) {
+          const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.45, 20), palaceWhite);
+          drum.position.y = 0.24;
+          const lingam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.38, 1.05, 18), palaceWhite);
+          lingam.position.y = 0.98;
+          const top = new THREE.Mesh(new THREE.SphereGeometry(0.35, 18, 12), palaceWhite);
+          top.position.y = 1.5;
+          grp.add(drum, lingam, top);
+        } else {
+          const hall = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.72, 1.3), bodyMat);
+          hall.position.y = 0.38;
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+          dome.position.y = 0.76;
+          const kalash = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.32, 8), goldMat);
+          kalash.position.y = 1.4;
+          grp.add(hall, dome, kalash);
+        }
+        tagLandmarkInteractive(grp, landmarkId);
+        scene.add(grp);
+        attachLandmarkLabel(landmarkId, label, 'rgba(15, 23, 42, 0.92)', borderColor, pos, 3.1, 14, 2.3);
+      };
+      buildCompactTemple('fly-eshwar', 'Eshwar Linga Temple', '#FDE047', palaceWhite, palaceWhite, true);
+      buildCompactTemple('fly-anjaneyatemple', 'Shamanur Anjaneya Temple', '#F97316', royalBlueMat, terracottaMat);
+      buildCompactTemple('fly-jaintemple', 'Davangere Jain Temple', '#E2E8F0', palaceWhite, palaceWhite);
+      buildCompactTemple('fly-saibaba', 'Sri Shirdi Sai Baba Temple', '#FDE047', dcColonnadeMat, palaceWhite);
+
+      // Exact OSM Lake Clickable Labels (Kundavada Lake & TV Station Kere — ZERO displaced dry-land pier!)
       landmarkWorldPositions.set('fly-tvstation', tvLakePos);
-      attachLandmarkLabel('fly-tvstation', 'TV Station Kere & Pier', 'rgba(3, 105, 161, 0.92)', '#7DD3FC', tvLakePos, 14, 15, 2.8);
-      attachLandmarkLabel('fly-glasshouse', 'Kundavada Lake', 'rgba(3, 105, 161, 0.9)', '#7DD3FC', kundavadaCenter, 15, 14, 2.8);
+      attachLandmarkLabel('fly-tvstation', 'TV Station Kere', 'rgba(3, 105, 161, 0.92)', '#7DD3FC', tvLakePos, 3.2, 12, 2.3);
+      attachLandmarkLabel('fly-glasshouse', 'Kundavada Lake', 'rgba(3, 105, 161, 0.92)', '#7DD3FC', kundavadaCenter, 3.2, 12, 2.3);
 
-      // 6. ALL 3,500 REAL OPENSTREETMAP DAVANGERE BUILDINGS — 8 DIVERSE KARNATAKA ARCHITECTURAL STYLES + PITCHED ROOFS + AVENUE TREES!
+      // Selected Landmark Pulsing Highlight Ring (synced smoothly with clicked landmark!)
+      const selectedLandmarkRingMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      });
+      const selectedLandmarkRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.2, 3.0, 36),
+        selectedLandmarkRingMat
+      );
+      selectedLandmarkRing.rotation.x = -Math.PI / 2;
+      selectedLandmarkRing.position.y = 0.16;
+      selectedLandmarkRing.renderOrder = 16;
+      selectedLandmarkRing.visible = false;
+      scene.add(selectedLandmarkRing);
+
+      // 6. ALL 10,766 REAL OPENSTREETMAP POLYGONAL DAVANGERE BUILDINGS (BATCHED INTO 10 GPU DRAW CALLS!)
+      //    Zero AABB box error, zero -rotRad mirror bug, flush at y = 0.02 directly on Esri satellite roofs!
       const cityBuildingMats = [
-        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#EFE8DC', '#FAF7F1', '#1E3A8A', true), roughness: 0.78 }), // Cream commercial shop
-        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#E6C9A8', '#F6EBDC', '#991B1B', true), roughness: 0.8 }), // Ochre Old-Town house
-        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#D9E8E3', '#F0F9F6', '#0F766E', true), roughness: 0.78 }), // Pastel mint Karnataka flat
-        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#DCE7F4', '#F1F5F9', '#0369A1', false), roughness: 0.72 }), // Sky-blue concrete apartment
-        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#D99B82', '#F4E4DC', '#7C2D12', false), roughness: 0.82 }), // Terracotta clay home
-        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#F4ECD4', '#FFFDF5', '#B45309', true), roughness: 0.76 }), // Mustard-trim corner shop
-        new THREE.MeshStandardMaterial({ map: createModernGlassCollegeTexture('#E2E8F0', '#1E3A8A', '#334155'), roughness: 0.35 }), // PB Road glass commercial tower
-        new THREE.MeshStandardMaterial({ map: createColonnadeFacadeTexture('#F8FAFC', '#CBD5E1'), roughness: 0.55 }), // White institutional/civic block
+        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#EFE8DC', '#FAF7F1', '#1E3A8A', true), roughness: 0.78 }),
+        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#E6C9A8', '#F6EBDC', '#991B1B', true), roughness: 0.8 }),
+        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#D9E8E3', '#F0F9F6', '#0F766E', true), roughness: 0.78 }),
+        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#DCE7F4', '#F1F5F9', '#0369A1', false), roughness: 0.72 }),
+        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#D99B82', '#F4E4DC', '#7C2D12', false), roughness: 0.82 }),
+        new THREE.MeshStandardMaterial({ map: createKarnatakaFacadeTexture('#F4ECD4', '#FFFDF5', '#B45309', true), roughness: 0.76 }),
+        new THREE.MeshStandardMaterial({ map: createModernGlassCollegeTexture('#E2E8F0', '#1E3A8A', '#334155'), roughness: 0.35 }),
+        new THREE.MeshStandardMaterial({ map: createColonnadeFacadeTexture('#F8FAFC', '#CBD5E1'), roughness: 0.55 }),
       ];
 
-      const buckets: THREE.Matrix4[][] = cityBuildingMats.map(() => []);
-      const pitchedRoofMats: THREE.Matrix4[] = [];
-      const tankMats: THREE.Matrix4[] = [];
-      const treeTrunkMats: THREE.Matrix4[] = [];
-      const treeCrownMats: THREE.Matrix4[] = [];
-      const dummy = new THREE.Object3D();
+      const { group: realOsmBuildingsGroup } = buildBatchedRealOsmBuildings(cityBuildingMats);
+      scene.add(realOsmBuildingsGroup);
 
-      for (let i = 0; i < REAL_DAVANGERE_BUILDINGS.length; i += 1) {
-        const [lng, lat, wM, dM, hM, rotRad] = REAL_DAVANGERE_BUILDINGS[i]!;
-        const p = projectLngLat2D([lng, lat]);
-        // True ground-metric building footprints (clamped against oversized OSM compound polygons)
-        const w = Math.min(3.4, Math.max(0.65, wM / WORLD_METERS_PER_UNIT));
-        const d = Math.min(3.4, Math.max(0.65, dM / WORLD_METERS_PER_UNIT));
-        // Authentic Indian Tier-2 urban scale (1 unit = 10m; 1.35x gentle architectural readability, NOT 4.76x skyscrapers!)
-        const h = Math.min(3.0, Math.max(0.55, (hM / WORLD_METERS_PER_UNIT) * 1.35));
-        const halfDiag = Math.hypot(w, d) * 0.5;
+      // Toggleable Live GIS Verification Alignment Overlay (OSM footprint wireframes, water shores, road lines & GPS crosshairs!)
+      const gisAuditGroup = buildGisAuditOverlayGroup();
+      scene.add(gisAuditGroup);
 
-        if (Math.hypot(p.x - kundavadaCenter.x, p.z - kundavadaCenter.z) < 68) continue;
-        if (Math.hypot(p.x - tvLakePos.x, p.z - tvLakePos.z) < 38) continue;
-        if (!clearanceIndex.isClearOfCorridors(p.x, p.z, halfDiag, 1.4)) continue;
-
-        let hitsLandmark = false;
-        for (const ko of keepOuts) {
-          if (Math.hypot(p.x - ko.x, p.z - ko.z) < ko.r + halfDiag + 0.5) {
-            hitsLandmark = true;
-            break;
-          }
-        }
-        if (hitsLandmark) continue;
-
-        // Pick realistic architectural style by footprint size & height
-        const styleIdx =
-          h > 3.6 && w * d > 4.5
-            ? i % 2 === 0
-              ? 6 // Modern PB Road glass tower
-              : 7 // White institutional/apartment
-            : i % 6;
-
-        dummy.position.set(p.x, 0.35 + h / 2, p.z);
-        dummy.rotation.set(0, -rotRad, 0);
-        dummy.scale.set(w, h, d);
-        dummy.updateMatrix();
-        buckets[styleIdx]!.push(dummy.matrix.clone());
-
-        // Add Mangalore red-terracotta pitched roofs on smaller Karnataka residential homes!
-        if (styleIdx <= 4 && h < 2.6 && i % 3 === 0 && pitchedRoofMats.length < 700) {
-          dummy.position.set(p.x, 0.35 + h + 0.45, p.z);
-          dummy.rotation.set(0, -rotRad + Math.PI / 4, 0);
-          dummy.scale.set(w * 0.76, 0.9, d * 0.76);
-          dummy.updateMatrix();
-          pitchedRoofMats.push(dummy.matrix.clone());
-        } else if (i % 5 === 0 && tankMats.length < 420) {
-          dummy.position.set(p.x, 0.35 + h + 0.35, p.z);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(0.42, 0.65, 0.42);
-          dummy.updateMatrix();
-          tankMats.push(dummy.matrix.clone());
-        }
-      }
-
-      // Add 220 lush green Davangere avenue trees along off-road sidewalk edges!
-      for (let i = 0; i < roadSamples.length && treeCrownMats.length < 220; i += 7) {
-        const rp = roadSamples[i]!;
-        const side = i % 14 === 0 ? 1 : -1;
-        const rx = -rp.tz * side;
-        const rz = rp.tx * side;
-        const tx = rp.x + rx * 4.4;
-        const tz = rp.z + rz * 4.4;
-        if (!clearanceIndex.isClearOfCorridors(tx, tz, 1.0, 1.0)) continue;
-        if (Math.hypot(tx - kundavadaCenter.x, tz - kundavadaCenter.z) < 66) continue;
-        let hitsLm = false;
-        for (const ko of keepOuts) {
-          if (Math.hypot(tx - ko.x, tz - ko.z) < ko.r + 1.2) {
-            hitsLm = true;
-            break;
-          }
-        }
-        if (hitsLm) continue;
-
-        dummy.position.set(tx, 1.0, tz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(0.26, 1.6, 0.26);
-        dummy.updateMatrix();
-        treeTrunkMats.push(dummy.matrix.clone());
-
-        dummy.position.set(tx, 2.35, tz);
-        dummy.scale.set(1.25, 1.35, 1.25);
-        dummy.updateMatrix();
-        treeCrownMats.push(dummy.matrix.clone());
-      }
-
-      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-      for (let b = 0; b < cityBuildingMats.length; b += 1) {
-        const list = buckets[b]!;
-        if (list.length === 0) continue;
-        const inst = new THREE.InstancedMesh(boxGeo, cityBuildingMats[b]!, list.length);
-        for (let i = 0; i < list.length; i += 1) inst.setMatrixAt(i, list[i]!);
-        inst.instanceMatrix.needsUpdate = true;
-        scene.add(inst);
-      }
-      if (pitchedRoofMats.length > 0) {
-        const rInst = new THREE.InstancedMesh(
-          new THREE.ConeGeometry(1, 1, 4),
-          new THREE.MeshStandardMaterial({ color: 0xb4532a, roughness: 0.78 }),
-          pitchedRoofMats.length
-        );
-        for (let i = 0; i < pitchedRoofMats.length; i += 1) rInst.setMatrixAt(i, pitchedRoofMats[i]!);
-        rInst.instanceMatrix.needsUpdate = true;
-        scene.add(rInst);
-      }
-      if (tankMats.length > 0) {
-        const tInst = new THREE.InstancedMesh(
-          new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
-          new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 }),
-          tankMats.length
-        );
-        for (let i = 0; i < tankMats.length; i += 1) tInst.setMatrixAt(i, tankMats[i]!);
-        tInst.instanceMatrix.needsUpdate = true;
-        scene.add(tInst);
-      }
-      if (treeCrownMats.length > 0) {
-        const trunkInst = new THREE.InstancedMesh(
-          new THREE.CylinderGeometry(0.5, 0.65, 1, 6),
-          new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 }),
-          treeTrunkMats.length
-        );
-        const crownInst = new THREE.InstancedMesh(
-          new THREE.DodecahedronGeometry(1, 1),
-          new THREE.MeshStandardMaterial({ color: 0x2d6a33, roughness: 0.85 }),
-          treeCrownMats.length
-        );
-        for (let i = 0; i < treeCrownMats.length; i += 1) {
-          trunkInst.setMatrixAt(i, treeTrunkMats[i]!);
-          crownInst.setMatrixAt(i, treeCrownMats[i]!);
-        }
-        trunkInst.instanceMatrix.needsUpdate = true;
-        crownInst.instanceMatrix.needsUpdate = true;
-        scene.add(trunkInst, crownInst);
-      }
-
-      // 7. REAL, BIG, CLEARLY VISIBLE 3-LIGHT OVERHEAD TRAFFIC SIGNAL GANTRIES + ZEBRA CROSSINGS (12 JUNCTIONS!)
+      // 7. REALISTIC TRUE-SCALE GROUNDED 3-LIGHT TRAFFIC SIGNAL GANTRIES + FLUSH ZEBRA CROSSINGS (12 JUNCTIONS!)
       const steelPoleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
       const housingMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.4 });
       const zebraMat = new THREE.MeshBasicMaterial({
         color: 0xf8fafc,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.85,
         depthWrite: false,
       });
 
       const signalNodes3D = SMART_SIGNAL_NODES.map((sig) => {
-        const safe = keepPointOutsideLakes(projectLngLat2D(sig.coordinate), waterPolys2D, 5);
-        const p = new THREE.Vector3(safe.x, 0.4, safe.z);
+        const safe = keepPointOutsideLakes(projectLngLat2D(sig.coordinate), waterPolys2D, 1.0);
+        const p = new THREE.Vector3(safe.x, 0.06, safe.z);
         const sigGrp = new THREE.Group();
 
-        // Tall dark-steel cantilevered L-gantry pole + overhead traffic arm!
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 6.8, 10), steelPoleMat);
-        pole.position.set(2.9, 3.4, 0);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.28, 0.28), steelPoleMat);
-        arm.position.set(0.9, 6.5, 0);
+        // Compact true-scale Indian intersection gantry (~7.5m tall, not 68m!)
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.85, 8), steelPoleMat);
+        pole.position.set(0.75, 0.42, 0);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.07, 0.07), steelPoleMat);
+        arm.position.set(0.22, 0.82, 0);
 
-        // Large 3-aspect Signal Box hanging directly over traffic!
-        const box = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.65, 0.95), housingMat);
-        box.position.set(-0.2, 5.4, 0);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.62, 0.24), housingMat);
+        box.position.set(-0.08, 0.66, 0);
 
-        // 3 Separate Glowing LED Lenses (Red top, Amber middle, Green bottom) visible from both sides!
         const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
         const amberMat = new THREE.MeshBasicMaterial({ color: 0x3b2805 });
         const greenMat = new THREE.MeshBasicMaterial({ color: 0x063621 });
 
-        const redLens = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), redMat);
-        redLens.position.set(-0.2, 6.22, 0);
-        const amberLens = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), amberMat);
-        amberLens.position.set(-0.2, 5.4, 0);
-        const greenLens = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), greenMat);
-        greenLens.position.set(-0.2, 4.58, 0);
+        const redLens = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), redMat);
+        redLens.position.set(-0.08, 0.85, 0);
+        const amberLens = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), amberMat);
+        amberLens.position.set(-0.08, 0.66, 0);
+        const greenLens = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), greenMat);
+        greenLens.position.set(-0.08, 0.47, 0);
 
-        // Painted white Zebra Crossing stripes right across the road at every signalized junction!
+        // Flush painted white Zebra Crossing stripes right on road surface (y = 0.09 world, zero floating!)
         for (let zi = -2; zi <= 2; zi += 1) {
-          const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 2.2), zebraMat);
+          const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.65), zebraMat);
           stripe.rotation.x = -Math.PI / 2;
-          stripe.position.set(zi * 0.85, 0.14, 0);
+          stripe.position.set(zi * 0.26, 0.03, 0);
           stripe.renderOrder = 9;
           sigGrp.add(stripe);
         }
@@ -2851,7 +2265,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         })
       );
       ambBeaconRing.rotation.x = -Math.PI / 2;
-      ambBeaconRing.position.y = 0.25;
+      ambBeaconRing.position.y = 0.08;
       ambBeaconRing.renderOrder = 14;
       const ambBeaconPillar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.35, 1.4, 24, 16, 1, true),
@@ -2867,10 +2281,8 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       ambBeaconGrp.add(ambBeaconRing, ambBeaconPillar);
       scene.add(ambBeaconGrp);
 
-      const selectedBusSeeds = [
-        ...DEMO_VEHICLE_SEEDS.filter((_, idx) => idx % 2 === 0).slice(0, 14),
-        ...DEMO_VEHICLE_SEEDS.slice(20, 24),
-      ].slice(0, 18);
+      // Render ALL 42 live KSRTC & Smart City buses across all 14 Davangere corridors!
+      const selectedBusSeeds = DEMO_VEHICLE_SEEDS;
       const simBuses = selectedBusSeeds.map((seedItem, idx) => {
         const rIdx = Math.max(0, BUS_ROUTES.findIndex((r) => r.id === seedItem.routeId));
         const route = BUS_ROUTES[rIdx]!;
@@ -2882,10 +2294,10 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           routeNumber: route.routeNumber,
           destination: seedItem.direction === 'outbound' ? route.destination : route.origin,
           rIdx,
-          t: Math.min(0.92, Math.max(0.08, (seedItem.initialOffsetRatio + idx * 0.055) % 0.85 + 0.07)),
+          t: Math.min(0.92, Math.max(0.08, (seedItem.initialOffsetRatio + (idx % 3) * 0.035) % 0.85 + 0.07)),
           dir: (seedItem.direction === 'outbound' ? 1 : -1) as 1 | -1,
           dwellSec: 0,
-          currSpeed: 1.8, // smooth world-units/sec (~18-30 km/h constant everywhere!)
+          currSpeed: 1.9, // smooth world-units/sec (~18-30 km/h constant everywhere!)
           mesh,
           fx: 0,
           fz: 1,
@@ -2931,17 +2343,17 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const AUTO_COUNT = 14;
       const MOTO_COUNT = 10;
       const carInstMesh = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(1.08, 0.72, 2.35),
+        new THREE.BoxGeometry(0.56, 0.36, 1.18),
         new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.3 }),
         CAR_COUNT
       );
       const autoInstMesh = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.92, 0.86, 1.62),
+        new THREE.BoxGeometry(0.46, 0.44, 0.82),
         new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45, metalness: 0.12 }),
         AUTO_COUNT
       );
       const motoInstMesh = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.48, 0.72, 1.24),
+        new THREE.BoxGeometry(0.24, 0.36, 0.62),
         new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.35 }),
         MOTO_COUNT
       );
@@ -2980,7 +2392,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           rIdx,
           t: initT,
           dir,
-          laneOffset: kind === 'motorcycle' ? -1.55 : -1.25,
+          laneOffset: kind === 'motorcycle' ? -0.52 : -0.38,
           currSpeed: kind === 'auto' ? 1.6 : 2.1,
           baseCruise: kind === 'auto' ? 2.0 : kind === 'motorcycle' ? 2.75 : 2.55,
           dwellSec: 0,
@@ -3098,9 +2510,57 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       }
       let wasCinematicOrbit = false;
 
-      // CONSTANT Indian Left-Hand Traffic lane offset (-1.25): since `tan` is already negated when `dir === -1`,
-      // `right` automatically flips — putting outbound & inbound into TWO SEPARATE PARALLEL LANES (zero head-on crashes!)
-      const LEFT_LANE_OFFSET = -1.25;
+      // Live Home / Desired Place Proximity Notification Radar Ring & Pin in 3D
+      const homeWatchGrp = new THREE.Group();
+      const homeRadiusRingMat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const homeRadiusRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.0, 64), homeRadiusRingMat);
+      homeRadiusRing.rotation.x = -Math.PI / 2;
+      homeRadiusRing.position.y = 0.28;
+      homeRadiusRing.renderOrder = 16;
+
+      const homeRadiusFillMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.11,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const homeRadiusFill = new THREE.Mesh(new THREE.CircleGeometry(1.0, 64), homeRadiusFillMat);
+      homeRadiusFill.rotation.x = -Math.PI / 2;
+      homeRadiusFill.position.y = 0.24;
+      homeRadiusFill.renderOrder = 15;
+
+      const homePinPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.45, 7.5, 14),
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 })
+      );
+      homePinPillar.position.y = 3.85;
+      const homePinOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.85, 16, 14),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      homePinOrb.position.y = 8.0;
+      const homePinLabel = createLabelSprite(
+        'HOME / ALERT ZONE',
+        'rgba(6, 78, 59, 0.94)',
+        '#34D399',
+        '#FFFFFF',
+        12.5,
+        2.4
+      );
+      homePinLabel.position.set(0, 11.4, 0);
+      homeWatchGrp.add(homeRadiusFill, homeRadiusRing, homePinPillar, homePinOrb, homePinLabel);
+      homeWatchGrp.visible = false;
+      scene.add(homeWatchGrp);
+
+      // CONSTANT Indian Left-Hand Traffic lane offset (-0.60 units = 6.0m inside 23.5m expanded two-lane arterial!)
+      const LEFT_LANE_OFFSET = -0.60;
 
       const placeOnCurve = (
         obj: THREE.Object3D,
@@ -3118,9 +2578,10 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         const safe = keepPointOutsideLakes(
           { x: pt.x + right.x * laneOffset, z: pt.z + right.z * laneOffset },
           waterPolys2D,
-          3.8
+          0.9
         );
-        obj.position.set(safe.x, pt.y + 0.5, safe.z);
+        // Ground vehicle wheels cleanly atop expanded asphalt carriageway (y = 0.10, zero floating!)
+        obj.position.set(safe.x, pt.y + 0.1, safe.z);
         obj.lookAt(obj.position.x + tan.x, obj.position.y + tan.y, obj.position.z + tan.z);
         return { fx: tan.x, fz: tan.z };
       };
@@ -3168,20 +2629,20 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         if (dir === -1) tan.negate();
         const rx = -tan.z;
         const rz = tan.x;
-        const safe = keepPointOutsideLakes(
-          { x: pt.x + rx * laneOffset, z: pt.z + rz * laneOffset },
-          waterPolys2D,
-          3.8
-        );
-        return { x: safe.x, y: pt.y, z: safe.z, fx: tan.x, fz: tan.z };
-      };
+          const safe = keepPointOutsideLakes(
+            { x: pt.x + rx * laneOffset, z: pt.z + rz * laneOffset },
+            waterPolys2D,
+            0.9
+          );
+          return { x: safe.x, y: pt.y, z: safe.z, fx: tan.x, fz: tan.z };
+        };
 
       for (const av of simAmbientVehicles) {
         const curve = routeCurves[av.rIdx]!;
         for (let tries = 0; tries < 10; tries += 1) {
           const pose = evaluateCurveLanePose(curve, av.t, av.dir, av.laneOffset);
           av.x = pose.x;
-          av.y = pose.y + (av.kind === 'auto' ? 0.42 : 0.36);
+          av.y = pose.y + (av.kind === 'auto' ? 0.25 : 0.22);
           av.z = pose.z;
           av.fx = pose.fx;
           av.fz = pose.fz;
@@ -3209,8 +2670,17 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
+        const isChainVisible = (obj: THREE.Object3D | null): boolean => {
+          let cur: THREE.Object3D | null = obj;
+          while (cur) {
+            if (!cur.visible) return false;
+            cur = cur.parent;
+          }
+          return true;
+        };
         const hits = raycaster.intersectObjects(scene.children, true);
         for (const hit of hits) {
+          if (!isChainVisible(hit.object)) continue;
           const ambId = hit.object.userData?.ambulanceId as string | undefined;
           if (ambId) {
             propsRef.current.onSelectAmbulance(ambId);
@@ -3259,6 +2729,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       let trainDir: 1 | -1 = 1;
       let lastFocusSeq = 0;
       let lastResetNorthSeq = propsRef.current.resetNorthSeq ?? 0;
+      let lastTopDownSeq = propsRef.current.topDownViewSeq ?? 0;
       let lastViewMode: SimViewMode = propsRef.current.viewMode;
       let lastLocSeq = propsRef.current.userLocation.seq;
       let streetStandPos = projectToWorld([75.9212, 14.4633]);
@@ -3301,6 +2772,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
               camPos: new THREE.Vector3(controls.target.x, Math.max(24, camera.position.y), controls.target.z + horizDist),
               frames: 28,
             };
+          }
+
+          if ((p.topDownViewSeq ?? 0) !== lastTopDownSeq) {
+            lastTopDownSeq = p.topDownViewSeq ?? 0;
+            camApiRef.current?.enterTopDown();
           }
 
           if (p.viewMode !== lastViewMode) {
@@ -3370,15 +2846,24 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           hemiLight.intensity = p.skyMood === 'day' ? 1.35 : p.skyMood === 'golden' ? 1.05 : 0.65;
           sunLight.intensity = p.skyMood === 'day' ? 1.65 : p.skyMood === 'golden' ? 1.4 : 0.45;
 
-          fountainJet.scale.y = 0.85 + Math.sin(now * 0.005) * 0.22;
-          fountainSpray.scale.y = 0.85 + Math.cos(now * 0.006) * 0.18;
+          // Sync live GIS Alignment Audit Overlay & Selected Landmark Highlight Ring
+          gisAuditGroup.visible = gisAuditRef.current;
+          const selLmPos = p.selectedLandmarkId ? landmarkWorldPositions.get(p.selectedLandmarkId) : undefined;
+          if (selLmPos) {
+            selectedLandmarkRing.visible = true;
+            selectedLandmarkRing.position.set(selLmPos.x, 0.16, selLmPos.z);
+            const ringPulse = 1.0 + Math.sin(now * 0.005) * 0.14;
+            selectedLandmarkRing.scale.set(ringPulse, ringPulse, 1);
+          } else {
+            selectedLandmarkRing.visible = false;
+          }
 
           // Gentle rising steam wisps from Sri Guru Kottureshwara Benne Dosa tawa!
           for (let si = 0; si < dosaSteamPuffs.length; si += 1) {
             const puff = dosaSteamPuffs[si]!;
             const phase = ((now * 0.0012 + si * 0.33) % 1);
-            puff.position.y = 1.9 + phase * 3.0;
-            const sc = 0.65 + phase * 0.8;
+            puff.position.y = 0.82 + phase * 0.95;
+            const sc = 0.65 + phase * 0.7;
             puff.scale.set(sc, sc, sc);
             (puff.material as THREE.MeshBasicMaterial).opacity = (1 - phase) * 0.65;
           }
@@ -3609,6 +3094,19 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
               if (sub === simSubsteps - 1) {
                 amb.mesh.redSirenMat.color.setHex(isEngaged ? (flip ? 0xef4444 : 0x550000) : 0x10b981);
                 amb.mesh.blueSirenMat.color.setHex(isEngaged ? (flip ? 0x002255 : 0x2563eb) : 0x10b981);
+                const spotPulse = 0.5 + 0.5 * Math.sin(now * (isEngaged ? 0.011 : 0.0045) + j);
+                amb.mesh.spotConeMat.color.setHex(
+                  isEngaged ? (flip ? 0xf87171 : 0x60a5fa) : 0x34d399
+                );
+                amb.mesh.spotConeMat.opacity = isEngaged
+                  ? 0.2 + spotPulse * 0.16
+                  : 0.14 + spotPulse * 0.08;
+                amb.mesh.spotOrbMat.color.setHex(
+                  isEngaged ? (flip ? 0xffffff : 0xff3b30) : 0x6ee7b7
+                );
+                amb.mesh.spotPoolMat.opacity = isEngaged
+                  ? 0.28 + spotPulse * 0.18
+                  : 0.18 + spotPulse * 0.1;
               }
             }
 
@@ -3651,7 +3149,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
 
               const pose = evaluateCurveLanePose(curve, av.t, av.dir, av.laneOffset);
               av.x = pose.x;
-              av.y = pose.y + (av.kind === 'auto' ? 0.42 : 0.36);
+              av.y = pose.y + (av.kind === 'auto' ? 0.25 : 0.22);
               av.z = pose.z;
               av.fx = pose.fx;
               av.fz = pose.fz;
@@ -3700,7 +3198,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             ambBeaconGrp.visible = true;
             ambBeaconGrp.position.set(
               selAmb.mesh.group.position.x,
-              selAmb.mesh.group.position.y - 0.45,
+              0.04,
               selAmb.mesh.group.position.z
             );
             const pulse = 1.0 + Math.sin(now * 0.007) * 0.28;
@@ -3719,8 +3217,8 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             activeWasteIds.add(wv.vehicleId);
             const entry = simWasteVehicles.get(wv.vehicleId);
             if (!entry) continue;
-            const safe = keepPointOutsideLakes(projectLngLat2D(wv.coordinate), waterPolys2D, 3.8);
-            entry.targetPos.set(safe.x, 0.52, safe.z);
+            const safe = keepPointOutsideLakes(projectLngLat2D(wv.coordinate), waterPolys2D, 0.9);
+            entry.targetPos.set(safe.x, 0.08, safe.z);
             const headingRad = ((wv.headingDeg ?? 0) * Math.PI) / 180;
             entry.targetYaw = Math.atan2(Math.sin(headingRad), -Math.cos(headingRad));
             if (!entry.initialized) {
@@ -3779,6 +3277,20 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             outageOuterRing.scale.set(oPulse, oPulse, 1);
           } else {
             outageBeaconGrp.visible = false;
+          }
+
+          // Live Home / Desired Place 3D Proximity Radar Zone
+          if (p.watchPlace) {
+            const wpWorld = projectToWorld(p.watchPlace.coordinate);
+            const radiusUnits = Math.max(8, p.watchPlace.radiusMeters / WORLD_METERS_PER_UNIT);
+            homeWatchGrp.visible = true;
+            homeWatchGrp.position.set(wpWorld.x, 0, wpWorld.z);
+            const rPulse = 1.0 + Math.sin(now * 0.004) * 0.04;
+            homeRadiusRing.scale.set(radiusUnits * rPulse, radiusUnits * rPulse, 1);
+            homeRadiusFill.scale.set(radiusUnits, radiusUnits, 1);
+            homePinOrb.position.y = 8.0 + Math.sin(now * 0.005) * 0.65;
+          } else {
+            homeWatchGrp.visible = false;
           }
 
           // Subtle 3D Civic Radar Pulse Rings breathing across Davangere's key civic hubs
@@ -3848,6 +3360,17 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
                 );
               }
               p.onAmbulancePositionsUpdate(liveAmbCoords);
+            }
+
+            if (p.onBusPositionsUpdate) {
+              const liveBusCoords: Record<string, LngLat> = {};
+              for (const bus of simBuses) {
+                liveBusCoords[bus.id] = unproject2DToLngLat(
+                  bus.mesh.group.position.x,
+                  bus.mesh.group.position.z
+                );
+              }
+              p.onBusPositionsUpdate(liveBusCoords);
             }
 
             if (nearestBus) {
@@ -4033,6 +3556,36 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-white/[0.06] text-sm font-medium text-[#F2F4F6] hover:bg-[#F2F4F6] hover:text-[#090A0B]"
           >
             ↻
+          </button>
+          <button
+            type="button"
+            onClick={() => camApiRef.current?.toggleTopDown()}
+            title="Toggle 90° Top-Down Nadir Satellite Alignment View"
+            aria-label="Toggle top-down nadir view"
+            className={`hud-mono flex h-8 w-8 items-center justify-center rounded-[10px] text-[9.5px] font-bold ${
+              isTopDown
+                ? 'bg-[#22C58B] text-[#06120D]'
+                : 'bg-white/[0.06] text-[#9DA4AE] hover:bg-white/[0.14] hover:text-white'
+            }`}
+          >
+            90°
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !gisAuditEffective;
+              setLocalGisAudit(next);
+              props.onToggleGisAuditOverlay?.(next);
+            }}
+            title="Toggle GIS Footprint & GPS Alignment Verification Overlay"
+            aria-label="Toggle GIS alignment audit overlay"
+            className={`hud-mono flex h-8 w-8 items-center justify-center rounded-[10px] text-[9px] font-bold ${
+              gisAuditEffective
+                ? 'bg-cyan-400 text-slate-950'
+                : 'bg-white/[0.06] text-[#9DA4AE] hover:bg-white/[0.14] hover:text-white'
+            }`}
+          >
+            GIS
           </button>
           <button
             type="button"

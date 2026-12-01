@@ -1,0 +1,87 @@
+[
+  {
+    "id": "rm-seed-mcc-01",
+    "locationLabel": "MCC A Block Water Tank Footpath",
+    "corridor": "PB Road – MCC A Block Smart Corridor",
+    "coordinate": [
+      75.91442,
+      14.45518
+    ],
+    "category": "broken_footpath",
+    "department": "DCC Roads & Footpaths Wing",
+    "repairType": "temporary_patch",
+    "costBandInr": "₹38,000 – ₹48,000 (Demo Est.)",
+    "repairedAtIso": "2026-04-12T09:30:00.000Z",
+    "engineerNote": "SIMULATED DEMO RECORD: Cold-mix mortar infill placed over sunken interlock paver tiles without sub-base compaction.",
+    "linkedReportId": "rep-cag-mcc-footpath",
+    "dataSourceTier": "simulated_demo"
+  },
+  {
+    "id": "rm-seed-mcc-02",
+    "locationLabel": "MCC A Block Water Tank Footpath",
+    "corridor": "PB Road – MCC A Block Smart Corridor",
+    "coordinate": [
+      75.91438,
+      14.45524
+    ],
+    "category": "broken_footpath",
+    "department": "Davangere Smart City Ltd (DSCL)",
+    "repairType": "temporary_patch",
+    "costBandInr": "₹42,000 – ₹55,000 (Demo Est.)",
+    "repairedAtIso": "2026-07-24T11:15:00.000Z",
+    "engineerNote": "SIMULATED DEMO RECORD: Re-laid 14 surface pavers following utility cable cut; underlying drain collar remained unsealed.",
+    "linkedReportId": "rep-cag-mcc-footpath",
+    "dataSourceTier": "simulated_demo"
+  },
+  {
+    "id": "rm-seed-jayadeva-01",
+    "locationLabel": "Jayadeva Circle Stormwater Grating",
+    "corridor": "PB Road – Jayadeva Circle Arterial",
+    "coordinate": [
+      75.92115,
+      14.46326
+    ],
+    "category": "drainage_flooding",
+    "department": "DCC Stormwater & Drainage Wing",
+    "repairType": "drain_desilt",
+    "costBandInr": "₹24,000 – ₹32,000 (Demo Est.)",
+    "repairedAtIso": "2026-06-10T07:45:00.000Z",
+    "engineerNote": "SIMULATED DEMO RECORD: Manual pre-monsoon desilting of shoulder catch-pit; silt re-accumulated after heavy rain.",
+    "linkedReportId": null,
+    "dataSourceTier": "simulated_demo"
+  },
+  {
+    "id": "rm-seed-jayadeva-02",
+    "locationLabel": "Jayadeva Circle East Drain Culvert",
+    "corridor": "PB Road – Jayadeva Circle Arterial",
+    "coordinate": [
+      75.92128,
+      14.46338
+    ],
+    "category": "drainage_flooding",
+    "department": "DCC Stormwater & Drainage Wing",
+    "repairType": "drain_desilt",
+    "costBandInr": "₹29,000 – ₹38,000 (Demo Est.)",
+    "repairedAtIso": "2026-09-18T08:20:00.000Z",
+    "engineerNote": "SIMULATED DEMO RECORD: Emergency pump clearance & partial slab reseating after monsoon inundation.",
+    "linkedReportId": null,
+    "dataSourceTier": "simulated_demo"
+  },
+  {
+    "id": "rm-seed-shamanur-01",
+    "locationLabel": "Shamanur Road – BIET Gate Trench",
+    "corridor": "Shamanur Road College Corridor",
+    "coordinate": [
+      75.90355,
+      14.44368
+    ],
+    "category": "road_pothole",
+    "department": "KUWSDB Water & UGD Wing",
+    "repairType": "temporary_patch",
+    "costBandInr": "₹35,000 – ₹45,000 (Demo Est.)",
+    "repairedAtIso": "2026-08-05T10:00:00.000Z",
+    "engineerNote": "SIMULATED DEMO RECORD: Gravel backfill after UGD valve maintenance awaiting hot-mix bituminous restoration.",
+    "linkedReportId": null,
+    "dataSourceTier": "simulated_demo"
+  }
+]

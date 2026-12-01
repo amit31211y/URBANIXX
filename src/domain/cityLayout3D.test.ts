@@ -139,7 +139,7 @@ describe('Davangere 3D Zero-Collision City Layout Engine', () => {
 
     // Explicitly test a point dropped right in the middle of Kundavada Lake!
     const insideKundavada = projectLngLat2D([75.8895, 14.4552]);
-    const nudged = keepPointOutsideLakes(insideKundavada, waterPolys, 3.8);
+    const nudged = keepPointOutsideLakes(insideKundavada, waterPolys, 0);
     for (const poly of waterPolys) {
       expect(pointInPolygon2D(nudged.x, nudged.z, poly)).toBe(false);
     }
