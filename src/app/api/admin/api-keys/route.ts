@@ -29,6 +29,7 @@ const ActionSchema = z.discriminatedUnion('action', [
     action: z.literal('create_partner_key'),
     label: z.string().trim().min(3).max(80),
     scope: z.enum(['read_public', 'civic_ingest', 'transit_feed', 'full_admin']),
+    ownerRole: z.enum(['super_admin', 'civic_officer', 'transport_operator']).optional(),
   }),
   z.object({
     action: z.literal('revoke_partner_key'),
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
     }
 
     if (d.action === 'create_partner_key') {
-      const created = await createPartnerApiKey(d.label, d.scope, session!.email);
+      const created = await createPartnerApiKey(d.label, d.scope, session!.email, d.ownerRole);
       await appendAuditLog({
         actor: session!.email,
         role: session!.role,

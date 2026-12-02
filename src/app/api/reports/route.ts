@@ -10,7 +10,7 @@ import {
 import { resolveVoterIdentity } from '@/lib/voterIdentity';
 
 const RATE_WINDOW_MS = 60_000;
-const MAX_POSTS_PER_WINDOW = 12;
+const MAX_POSTS_PER_WINDOW = 60;
 const postLog = new Map<string, number[]>();
 
 function isRateLimited(clientKey: string): boolean {

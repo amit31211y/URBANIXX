@@ -35,6 +35,8 @@ interface SmartBusAppProps {
   onSetWatchPlace: (wp: { coordinate: LngLat; label: string; radiusMeters: number } | null) => void;
   onFocusMap: (coord: LngLat, busId?: string, routeId?: string) => void;
   onOpenStreetView?: (coord: LngLat, label: string) => void;
+  /** Emits the exact matching bus route IDs whenever Boarding -> Destination changes so 2D & 3D simulators show ONLY matching buses */
+  onAppliedRoutesChange?: (routeIds: string[] | null, tripLabel?: string | null) => void;
 }
 
 interface UnifiedPlaceOption {
@@ -114,6 +116,7 @@ export const SmartBusApp = React.memo(function SmartBusApp({
   onSetWatchPlace,
   onFocusMap,
   onOpenStreetView,
+  onAppliedRoutesChange,
 }: SmartBusAppProps) {
   const copy = getUrbanixCopy(locale);
   const { isDark } = useTheme();
@@ -128,6 +131,7 @@ export const SmartBusApp = React.memo(function SmartBusApp({
     selectedRouteIdExternal || BUS_ROUTES[0]?.id || 'route-101'
   );
   const [tripStopsOnly, setTripStopsOnly] = useState<boolean>(false);
+  const [filterSimulatorToRoute, setFilterSimulatorToRoute] = useState<boolean>(true);
   const [photoIdx, setPhotoIdx] = useState<number>(0);
 
   const fromPlace = useMemo(
@@ -206,7 +210,8 @@ export const SmartBusApp = React.memo(function SmartBusApp({
     }
   }, [selectedRouteIdExternal]);
 
-  // CRITICAL FIX: Whenever Boarding or Destination changes, AUTOMATICALLY switch the active route below!
+  // CRITICAL FIX: Whenever Boarding or Destination changes, AUTOMATICALLY switch the active route below
+  // AND filter the 2D + 3D Simulator to display ONLY the buses serving the user's desired destination!
   useEffect(() => {
     if (directMatches.length > 0) {
       const stillValid = directMatches.some((m) => m.route.id === selectedRouteId);
@@ -223,6 +228,34 @@ export const SmartBusApp = React.memo(function SmartBusApp({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromStop.id, toStop.id, directMatches.length, transferMatch?.leg1.id]);
+
+  // Emit exact route filter to parent simulator whenever Boarding -> Destination or filter toggle changes
+  useEffect(() => {
+    if (!onAppliedRoutesChange) return;
+    if (!filterSimulatorToRoute) {
+      onAppliedRoutesChange(null, null);
+      return;
+    }
+    const tripSummary = `${fromStop.name} → ${toStop.name}`;
+    if (directMatches.length > 0) {
+      onAppliedRoutesChange(
+        directMatches.map((m) => m.route.id),
+        tripSummary
+      );
+    } else if (transferMatch) {
+      onAppliedRoutesChange([transferMatch.leg1.id, transferMatch.leg2.id], tripSummary);
+    } else {
+      onAppliedRoutesChange([selectedRouteId], tripSummary);
+    }
+  }, [
+    directMatches,
+    filterSimulatorToRoute,
+    fromStop.name,
+    onAppliedRoutesChange,
+    selectedRouteId,
+    toStop.name,
+    transferMatch,
+  ]);
 
   const activeRoute = useMemo(
     () => BUS_ROUTES.find((r) => r.id === selectedRouteId) ?? BUS_ROUTES[0]!,
@@ -428,9 +461,22 @@ export const SmartBusApp = React.memo(function SmartBusApp({
               <IndianRupee className="h-4 w-4" />
               <span>{copy.busExactFare}</span>
             </div>
-            <span className="hud-mono rounded-lg bg-emerald-500/15 px-2.5 py-0.5 text-sm font-black text-emerald-500">
-              ₹{journeyFareSummary.ordinary}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFilterSimulatorToRoute((v) => !v)}
+                className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                  filterSimulatorToRoute
+                    ? 'bg-[#0d7480] text-white'
+                    : 'bg-slate-500/15 text-slate-400 hover:text-white'
+                }`}
+              >
+                {filterSimulatorToRoute ? 'Map: Matching Buses Only' : 'Map: All City Buses'}
+              </button>
+              <span className="hud-mono rounded-lg bg-emerald-500/15 px-2.5 py-0.5 text-sm font-black text-emerald-500">
+                ₹{journeyFareSummary.ordinary}
+              </span>
+            </div>
           </div>
 
           {/* Quick Ward / Stop Filter */}

@@ -6,7 +6,7 @@ import maplibregl, {
   type Map as MapLibreMap,
   type StyleSpecification,
 } from 'maplibre-gl';
-import { Globe, Map as MapIcon, MapPin, Satellite } from 'lucide-react';
+import { Globe, Map as MapIcon, MapPin, Navigation, Satellite } from 'lucide-react';
 import {
   buildDavangereAtlasGeoJson,
   DAVANGERE_AREAS_ATLAS,
@@ -16,6 +16,7 @@ import {
   DAVANGERE_CENTER,
   ILLUSTRATIVE_LANDMARKS,
 } from '@/data/davangereGeo';
+import { haversineMeters } from '@/domain/busProvider';
 import type { LngLat } from '@/domain/types';
 
 export interface PortalMapMarker {
@@ -27,6 +28,8 @@ export interface PortalMapMarker {
   badge?: string;
   iconType?: 'rail' | 'health' | 'nature' | 'heritage' | 'civic' | 'edu' | 'default';
   active?: boolean;
+  /** When true, marker interpolates smoothly at 60fps between coordinate updates */
+  moving?: boolean;
 }
 
 export interface PortalMapRouteLine {
@@ -36,10 +39,20 @@ export interface PortalMapRouteLine {
   width?: number;
 }
 
+export interface HomeToVehicleConnector {
+  from: LngLat;
+  to: LngLat;
+  targetMarkerId?: string;
+  fromLabel: string;
+  toLabel: string;
+}
+
 interface PortalSatelliteMapProps {
   title: string;
   markers: PortalMapMarker[];
   routeLines?: PortalMapRouteLine[];
+  /** Glowing emerald-green live tracking line from user's Home pin to the specific moving vehicle */
+  greenConnector?: HomeToVehicleConnector | null;
   focusCoord?: { coord: LngLat; zoom?: number; seq: number } | null;
   heightClass?: string;
   dropPinMode?: boolean;
@@ -152,14 +165,63 @@ function buildRoutesGeoJson(routeLines: PortalMapRouteLine[]) {
   };
 }
 
+function buildHomeConnectorGeoJson(from: LngLat | null, to: LngLat | null) {
+  if (!from || !to) {
+    return {
+      type: 'FeatureCollection' as const,
+      features: [],
+    };
+  }
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: { kind: 'home-to-vehicle' },
+        geometry: {
+          type: 'LineString' as const,
+          coordinates: [from, to],
+        },
+      },
+    ],
+  };
+}
+
+const ICON_SVG: Record<string, string> = {
+  rail: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="16" rx="2"/><path d="M4 11h16"/><path d="M12 3v8"/><path d="m8 19-2 3"/><path d="m18 22-2-3"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/></svg>',
+  health:
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  nature:
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
+  heritage:
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  edu: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
+  civic:
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 2 7h20Z"/></svg>',
+  default:
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
+};
+
+interface TrackedMarkerEntry {
+  marker: maplibregl.Marker;
+  el: HTMLButtonElement;
+  labelSpan: HTMLSpanElement;
+  currentCoord: LngLat;
+  targetCoord: LngLat;
+  item: PortalMapMarker;
+}
+
 /**
- * Interactive 2D Street + Satellite + Every-Lane Davangere Map with route polylines,
- * click-to-drop-pin support, and 360° Street View integration.
+ * Interactive 60 FPS 2D Street + Satellite + Every-Lane Davangere Map with:
+ * - Reusable smooth-lerped markers for moving Buses, 108 Ambulances, and Garbage Tippers
+ * - Glowing emerald-green live connector line from user's Home Pin -> tracked vehicle
+ * - Click-to-drop-pin support & 360° Street View integration
  */
 export function PortalSatelliteMap({
   title,
   markers,
   routeLines = [],
+  greenConnector = null,
   focusCoord,
   heightClass,
   dropPinMode = false,
@@ -170,7 +232,7 @@ export function PortalSatelliteMap({
 }: PortalSatelliteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  const markerInstancesRef = useRef<maplibregl.Marker[]>([]);
+  const markerRegistryRef = useRef<Map<string, TrackedMarkerEntry>>(new Map());
   const droppedPinMarkerRef = useRef<maplibregl.Marker | null>(null);
   const firstStyleEffectRef = useRef(true);
   const [mapMode, setMapMode] = useState<'osm_lanes' | 'sat_lanes'>('osm_lanes');
@@ -184,11 +246,11 @@ export function PortalSatelliteMap({
   dropPinModeRef.current = dropPinMode;
   const routeLinesRef = useRef(routeLines);
   routeLinesRef.current = routeLines;
+  const greenConnectorRef = useRef(greenConnector);
+  greenConnectorRef.current = greenConnector;
 
   const attachCustomLayers = (map: MapLibreMap) => {
     try {
-      // Built-in local Davangere vector base (Kundavada Lake, campuses, OSRM road network)
-      // guarantees crisp 2D geometry even if external raster tiles are slow or offline
       if (!map.getSource('dvg-base-landmarks')) {
         map.addSource('dvg-base-landmarks', {
           type: 'geojson',
@@ -275,6 +337,38 @@ export function PortalSatelliteMap({
           },
         });
       }
+      if (!map.getSource('urbanix-home-connector')) {
+        const gc = greenConnectorRef.current;
+        map.addSource('urbanix-home-connector', {
+          type: 'geojson',
+          data: buildHomeConnectorGeoJson(gc?.from ?? null, gc?.to ?? null),
+        });
+        // Glowing emerald halo under the Home -> Vehicle connector
+        map.addLayer({
+          id: 'urbanix-home-connector-glow',
+          type: 'line',
+          source: 'urbanix-home-connector',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#10B981',
+            'line-width': 10,
+            'line-opacity': 0.32,
+          },
+        });
+        // Crisp bright green live line from Home -> Tracked Vehicle
+        map.addLayer({
+          id: 'urbanix-home-connector-line',
+          type: 'line',
+          source: 'urbanix-home-connector',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#22C55E',
+            'line-width': 4.2,
+            'line-dasharray': [2.2, 1.4],
+            'line-opacity': 1.0,
+          },
+        });
+      }
     } catch {
       // ignore if style is transitioning
     }
@@ -282,6 +376,7 @@ export function PortalSatelliteMap({
 
   useEffect(() => {
     if (!containerRef.current) return;
+    const registryAtMount = markerRegistryRef.current;
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: buildPortalMapStyle('osm_lanes'),
@@ -319,6 +414,47 @@ export function PortalSatelliteMap({
     });
     mapRef.current = map;
 
+    // 60 FPS smooth marker interpolation + live green Home->Vehicle line tracking
+    let rafId = 0;
+    let lastTs = performance.now();
+    const tickMotion = (now: number) => {
+      rafId = requestAnimationFrame(tickMotion);
+      const dt = Math.min(0.1, Math.max(0.004, (now - lastTs) / 1000));
+      lastTs = now;
+      const alpha = Math.min(1, dt * 4.2);
+
+      let trackedTo: LngLat | null = null;
+      const gc = greenConnectorRef.current;
+
+      for (const entry of markerRegistryRef.current.values()) {
+        const dx = entry.targetCoord[0] - entry.currentCoord[0];
+        const dy = entry.targetCoord[1] - entry.currentCoord[1];
+        if (Math.abs(dx) > 1e-7 || Math.abs(dy) > 1e-7) {
+          // Snap if vehicle wrapped across route end (> 0.012 deg jump), else smoothly glide
+          if (Math.hypot(dx, dy) > 0.012) {
+            entry.currentCoord = [...entry.targetCoord];
+          } else {
+            entry.currentCoord = [
+              entry.currentCoord[0] + dx * alpha,
+              entry.currentCoord[1] + dy * alpha,
+            ];
+          }
+          entry.marker.setLngLat(entry.currentCoord);
+        }
+        if (gc?.targetMarkerId && entry.item.id === gc.targetMarkerId) {
+          trackedTo = entry.currentCoord;
+        }
+      }
+
+      if (gc && map.isStyleLoaded()) {
+        const src = map.getSource('urbanix-home-connector') as GeoJSONSource | undefined;
+        if (src) {
+          src.setData(buildHomeConnectorGeoJson(gc.from, trackedTo ?? gc.to));
+        }
+      }
+    };
+    rafId = requestAnimationFrame(tickMotion);
+
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
       ro = new ResizeObserver(() => map.resize());
@@ -328,11 +464,12 @@ export function PortalSatelliteMap({
     const resizeTick2 = setTimeout(() => map.resize(), 420);
 
     return () => {
+      cancelAnimationFrame(rafId);
       clearTimeout(resizeTick1);
       clearTimeout(resizeTick2);
       ro?.disconnect();
-      for (const mk of markerInstancesRef.current) mk.remove();
-      markerInstancesRef.current = [];
+      for (const entry of registryAtMount.values()) entry.marker.remove();
+      registryAtMount.clear();
       droppedPinMarkerRef.current?.remove();
       droppedPinMarkerRef.current = null;
       map.remove();
@@ -361,6 +498,17 @@ export function PortalSatelliteMap({
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    const src = map.getSource('urbanix-home-connector') as GeoJSONSource | undefined;
+    if (src) {
+      src.setData(
+        buildHomeConnectorGeoJson(greenConnector?.from ?? null, greenConnector?.to ?? null)
+      );
+    }
+  }, [greenConnector]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     if (!map) return;
     if (droppedPinMarkerRef.current) {
       droppedPinMarkerRef.current.remove();
@@ -377,23 +525,39 @@ export function PortalSatelliteMap({
     }
   }, [droppedPinCoord]);
 
+  // Diff & update reusable DOM markers (zero teardown flicker, silky 60fps vehicle motion!)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    for (const mk of markerInstancesRef.current) mk.remove();
-    const next: maplibregl.Marker[] = [];
+    const registry = markerRegistryRef.current;
+    const incomingIds = new Set(markers.map((m) => m.id));
 
-    const ICON_SVG: Record<string, string> = {
-      rail: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="16" rx="2"/><path d="M4 11h16"/><path d="M12 3v8"/><path d="m8 19-2 3"/><path d="m18 22-2-3"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/></svg>',
-      health: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
-      nature: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
-      heritage: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-      edu: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
-      civic: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 2 7h20Z"/></svg>',
-      default: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
-    };
+    for (const [id, entry] of registry.entries()) {
+      if (!incomingIds.has(id)) {
+        entry.marker.remove();
+        registry.delete(id);
+      }
+    }
 
     for (const item of markers) {
+      const existing = registry.get(item.id);
+      if (existing) {
+        existing.item = item;
+        existing.targetCoord = [...item.coordinate];
+        if (!item.moving) {
+          existing.currentCoord = [...item.coordinate];
+          existing.marker.setLngLat(item.coordinate);
+        }
+        existing.el.title = item.subtitle ? `${item.label} — ${item.subtitle}` : item.label;
+        existing.labelSpan.textContent = item.badge ? `${item.badge} · ${item.label}` : item.label;
+        existing.el.style.background = item.active ? '#F6F4EF' : 'rgba(13,16,20,0.92)';
+        existing.el.style.color = item.active ? '#111316' : '#F2F4F6';
+        existing.el.style.border = item.active
+          ? `2px solid ${item.color}`
+          : '1px solid rgba(255,255,255,0.2)';
+        continue;
+      }
+
       const el = document.createElement('button');
       el.type = 'button';
       el.title = item.subtitle ? `${item.label} — ${item.subtitle}` : item.label;
@@ -408,21 +572,31 @@ export function PortalSatelliteMap({
       labelSpan.textContent = item.badge ? `${item.badge} · ${item.label}` : item.label;
       el.innerHTML = badgeWrap;
       el.appendChild(labelSpan);
+
+      const entry: TrackedMarkerEntry = {
+        marker: new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat(item.coordinate)
+          .addTo(map),
+        el,
+        labelSpan,
+        currentCoord: [...item.coordinate],
+        targetCoord: [...item.coordinate],
+        item,
+      };
+
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        const latest = entry.item;
         if (dropPinModeRef.current && onPickCoordinateRef.current) {
-          onPickCoordinateRef.current(item.coordinate, item.label);
+          onPickCoordinateRef.current(latest.coordinate, latest.label);
           return;
         }
-        setPickedPoint({ coord: item.coordinate, label: item.label });
-        onSelectMarkerRef.current?.(item);
+        setPickedPoint({ coord: latest.coordinate, label: latest.label });
+        onSelectMarkerRef.current?.(latest);
       });
-      const mk = new maplibregl.Marker({ element: el, anchor: 'center' })
-        .setLngLat(item.coordinate)
-        .addTo(map);
-      next.push(mk);
+
+      registry.set(item.id, entry);
     }
-    markerInstancesRef.current = next;
   }, [markers]);
 
   useEffect(() => {
@@ -451,6 +625,13 @@ export function PortalSatelliteMap({
     }
   };
 
+  const connectorDistLabel = greenConnector
+    ? (() => {
+        const m = Math.round(haversineMeters(greenConnector.from, greenConnector.to));
+        return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m} m`;
+      })()
+    : null;
+
   return (
     <div
       className={`flex w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0D1014] ${
@@ -464,7 +645,8 @@ export function PortalSatelliteMap({
           <div className="min-w-0">
             <div className="truncate text-xs font-bold text-white">{title}</div>
             <div className="text-[10px] text-slate-400">
-              {DAVANGERE_AREAS_ATLAS.length} Davangere Layouts · Click any road for coordinates or Street View
+              {DAVANGERE_AREAS_ATLAS.length} Davangere Layouts · Live 60 FPS moving Bus, 108 &amp;
+              Waste Fleet
             </div>
           </div>
         </div>
@@ -515,6 +697,18 @@ export function PortalSatelliteMap({
         }`}
       >
         <div ref={containerRef} className="absolute inset-0 h-full w-full" aria-label={title} />
+
+        {/* Live Glowing Green Line Telemetry Pill (Home -> Tracked Vehicle) */}
+        {greenConnector && connectorDistLabel && (
+          <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-[#081512]/92 px-3 py-1.5 text-[11px] font-bold text-emerald-200 shadow-xl backdrop-blur-md">
+            <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
+            <Navigation className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span className="truncate">
+              {greenConnector.fromLabel} → <strong className="text-white">{greenConnector.toLabel}</strong> ·{' '}
+              <span className="hud-mono text-emerald-300">{connectorDistLabel}</span>
+            </span>
+          </div>
+        )}
 
         {pickedPoint && !dropPinMode && (
           <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-400/40 bg-[#0E131B]/95 px-3 py-2 text-[11px] shadow-2xl backdrop-blur-md">

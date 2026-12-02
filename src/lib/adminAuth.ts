@@ -1,22 +1,27 @@
 /**
- * Server-Side Cryptographic Admin Authentication, RBAC & Append-Only Audit Log.
+ * Server-Side Cryptographic Admin Authentication, RBAC, Session Revocation &
+ * Concurrency-Safe Append-Only Audit Log.
  *
  * Security design:
  * - Sessions are HMAC-SHA256 signed tokens stored ONLY in HttpOnly, SameSite=Strict cookies.
  * - Client JavaScript & Chrome DevTools Inspect Element CANNOT read, modify, or forge tokens.
+ * - /admin Server Component renders ONLY the Login Gate when unauthenticated — zero dashboard
+ *   HTML, zero reports, zero keys, and zero admin JS state exist in the unauthenticated DOM.
+ * - Logout revokes the token's unique `jti` server-side AND clears the HttpOnly cookie.
  * - Every privileged route verifies the cookie server-side; browser-supplied roles are ignored.
- * - Every login, officer action, and blocked 403 tamper attempt is written to an append-only log.
+ * - Every login, officer action, and blocked 403 tamper attempt is written atomically to disk.
  */
 
 import crypto from 'node:crypto';
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cookies } from 'next/headers';
+import { readJsonAtomic, updateJsonAtomic } from './atomicStore';
 import { getRuntimeDataDir } from './runtimeDataDir';
 
 export type AdminRole = 'super_admin' | 'civic_officer' | 'transport_operator' | 'auditor';
 
 export interface AdminSession {
+  jti: string;
   userId: string;
   email: string;
   displayName: string;
@@ -47,6 +52,22 @@ const SERVER_SECRET =
   process.env.ADMIN_SESSION_SECRET ||
   'davangere-one-server-hmac-secret-2026-code-of-duty-do-not-expose-to-client';
 
+// In-memory revoked session JTIs (cleared automatically when expired)
+const revokedJtis = new Map<string, number>();
+
+function pruneRevokedJtis(): void {
+  const now = Date.now();
+  for (const [jti, exp] of revokedJtis.entries()) {
+    if (exp < now) revokedJtis.delete(jti);
+  }
+}
+
+export function revokeAdminSession(session: AdminSession | null): void {
+  if (!session?.jti) return;
+  pruneRevokedJtis();
+  revokedJtis.set(session.jti, session.expiresAt);
+}
+
 interface StoredOfficerAccount {
   userId: string;
   email: string;
@@ -67,27 +88,27 @@ const DEMO_OFFICER_ACCOUNTS: StoredOfficerAccount[] = [
     email: 'officer@davangere.gov.in',
     passwordSalt: 'dvg-salt-dcc-01',
     passwordHash: hashPassword('DvgAdmin@2026', 'dvg-salt-dcc-01'),
-    displayName: 'DCC Field Engineer (Demo Officer)',
+    displayName: 'DCC Field Engineer (Officer)',
     role: 'civic_officer',
-    department: 'DCC Roads & DSCL Smart City Wing',
+    department: 'DCC Roads, SWM & DSCL Smart City Wing',
   },
   {
     userId: 'admin-cod-01',
     email: 'superadmin@davangere.gov.in',
     passwordSalt: 'dvg-salt-super-01',
     passwordHash: hashPassword('CodeOfDuty@2026', 'dvg-salt-super-01'),
-    displayName: 'ICCC Super Administrator (Demo)',
+    displayName: 'ICCC Super Administrator',
     role: 'super_admin',
-    department: 'Davangere Smart City ICCC',
+    department: 'Davangere Smart City ICCC HQ',
   },
   {
     userId: 'trans-ksrtc-01',
     email: 'transit@davangere.gov.in',
     passwordSalt: 'dvg-salt-trans-01',
     passwordHash: hashPassword('Transit@2026', 'dvg-salt-trans-01'),
-    displayName: 'Davangere Transit Supervisor (Demo)',
+    displayName: 'Davangere Transit & 108 Supervisor',
     role: 'transport_operator',
-    department: 'Davangere City Bus Operations',
+    department: 'Davangere City Bus & Emergency Corridor Ops',
   },
 ];
 
@@ -100,7 +121,8 @@ const SEED_AUDIT_ENTRIES: AuditLogEntry[] = [
     action: 'review_report',
     targetId: 'REP-DVG-101',
     outcome: 'allowed',
-    details: 'Verified MCC A Block Water Tank footpath obstruction (CAG Report No. 11) and assigned to DCC Engineering Wing.',
+    details:
+      'Verified MCC A Block Water Tank footpath obstruction (CAG Report No. 11) and assigned to DCC Engineering Wing.',
   },
   {
     id: 'AUD-1002',
@@ -110,7 +132,8 @@ const SEED_AUDIT_ENTRIES: AuditLogEntry[] = [
     action: 'tamper_attempt_close_ticket',
     targetId: 'REP-DVG-101',
     outcome: 'blocked_403',
-    details: 'Blocked unauthenticated PATCH /api/reports/REP-DVG-101 attempting status="resolved" without valid HttpOnly officer session.',
+    details:
+      'Blocked unauthenticated PATCH /api/reports/REP-DVG-101 attempting status="resolved" without valid HttpOnly officer session.',
   },
 ];
 
@@ -128,6 +151,7 @@ export function authenticateOfficer(email: string, password: string): AdminSessi
 
   const now = Date.now();
   return {
+    jti: crypto.randomBytes(16).toString('hex'),
     userId: account.userId,
     email: account.email,
     displayName: account.displayName,
@@ -166,11 +190,16 @@ export function verifyAdminSessionToken(token: string | undefined | null): Admin
   }
 
   try {
-    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as AdminSession;
+    const parsed = JSON.parse(
+      Buffer.from(payloadB64, 'base64url').toString('utf8')
+    ) as AdminSession;
     if (!parsed.userId || !parsed.role || typeof parsed.expiresAt !== 'number') {
       return null;
     }
     if (Date.now() > parsed.expiresAt) {
+      return null;
+    }
+    if (parsed.jti && revokedJtis.has(parsed.jti)) {
       return null;
     }
     return parsed;
@@ -189,39 +218,50 @@ export async function getServerAdminSession(): Promise<AdminSession | null> {
   }
 }
 
+/**
+ * Returns true for all 3 authorized Davangere municipal operational admin portals:
+ * - ICCC Super Admin (`super_admin`)
+ * - DCC Field Officer (`civic_officer`)
+ * - Davangere Transit & 108 Supervisor (`transport_operator`)
+ * Strictly rejects unauthenticated sessions, tampered cookies, and read-only auditors.
+ */
 export function canPerformOfficerReview(session: AdminSession | null): boolean {
   if (!session) return false;
-  return session.role === 'super_admin' || session.role === 'civic_officer';
+  return (
+    session.role === 'super_admin' ||
+    session.role === 'civic_officer' ||
+    session.role === 'transport_operator'
+  );
+}
+
+export function isSuperAdmin(session: AdminSession | null): boolean {
+  return Boolean(session && session.role === 'super_admin');
 }
 
 export async function listAuditLogs(): Promise<AuditLogEntry[]> {
-  try {
-    const raw = await fs.readFile(AUDIT_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as AuditLogEntry[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
-    }
-  } catch {
-    // fall through to seed
-  }
-  return [...SEED_AUDIT_ENTRIES];
+  const parsed = await readJsonAtomic<AuditLogEntry[]>(
+    AUDIT_PATH,
+    () => [...SEED_AUDIT_ENTRIES],
+    1500
+  );
+  return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...SEED_AUDIT_ENTRIES];
 }
 
 export async function appendAuditLog(
   entry: Omit<AuditLogEntry, 'id' | 'timestamp'>
 ): Promise<AuditLogEntry> {
-  const existing = await listAuditLogs();
-  const fullEntry: AuditLogEntry = {
-    id: `AUD-${Date.now().toString().slice(-6)}`,
-    timestamp: new Date().toISOString(),
-    ...entry,
-  };
-  const next = [fullEntry, ...existing].slice(0, 120);
-  try {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(AUDIT_PATH, JSON.stringify(next, null, 2), 'utf8');
-  } catch {
-    // Non-fatal in read-only environments
-  }
-  return fullEntry;
+  return updateJsonAtomic<AuditLogEntry[], AuditLogEntry>(
+    AUDIT_PATH,
+    () => [...SEED_AUDIT_ENTRIES],
+    (existing) => {
+      const list = Array.isArray(existing) && existing.length > 0 ? existing : [...SEED_AUDIT_ENTRIES];
+      const fullEntry: AuditLogEntry = {
+        id: `AUD-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 4)}`,
+        timestamp: new Date().toISOString(),
+        ...entry,
+      };
+      const next = [fullEntry, ...list].slice(0, 160);
+      return { next, result: fullEntry };
+    }
+  );
 }

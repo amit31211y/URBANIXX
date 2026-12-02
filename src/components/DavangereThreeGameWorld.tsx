@@ -103,6 +103,8 @@ interface DavangereThreeGameWorldProps {
   greenWaveActive: boolean;
   selectedBusId: string | null;
   followBusId?: string | null;
+  /** When set, ONLY buses matching these route IDs remain visible in the 3D simulator */
+  filteredBusRouteIds?: string[] | null;
   selectedAmbulanceId: string | null;
   userLocation: UserStreetLocation;
   vehicles: BusVehicleState[];
@@ -176,7 +178,8 @@ function buildSatelliteTilePlane(
   yPos: number,
   maxAnisotropy: number,
   centerCoord: LngLat = DAVANGERE_CENTER,
-  transparentBg = false
+  transparentBg = false,
+  startDelayMs = 0
 ): { mesh: THREE.Mesh; texture: THREE.CanvasTexture; cancelLoads: () => void } {
   const { tx: txCenter, ty: tyCenter } = lngLatToTileXY(centerCoord, zoom);
   const txMin = txCenter - halfTiles;
@@ -199,27 +202,49 @@ function buildSatelliteTilePlane(
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = Math.max(4, maxAnisotropy);
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.anisotropy = Math.min(4, Math.max(1, maxAnisotropy));
+  // Disable repeated mipmap regeneration on dynamic tile canvas to prevent startup GPU stalls
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
 
   let disposed = false;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
   const activeImages: HTMLImageElement[] = [];
 
-  for (let gx = 0; gx < gridCount; gx += 1) {
-    for (let gy = 0; gy < gridCount; gy += 1) {
-      const tx = txMin + gx;
-      const ty = tyMin + gy;
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        if (disposed) return;
-        ctx.drawImage(img, gx * tilePx, gy * tilePx, tilePx, tilePx);
-        texture.needsUpdate = true;
-      };
-      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
-      activeImages.push(img);
+  const scheduleTextureFlush = () => {
+    if (disposed || flushTimer !== null) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      if (!disposed) texture.needsUpdate = true;
+    }, 280);
+  };
+
+  const beginLoadingTiles = () => {
+    if (disposed) return;
+    for (let gx = 0; gx < gridCount; gx += 1) {
+      for (let gy = 0; gy < gridCount; gy += 1) {
+        const tx = txMin + gx;
+        const ty = tyMin + gy;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.decoding = 'async';
+        img.onload = () => {
+          if (disposed) return;
+          ctx.drawImage(img, gx * tilePx, gy * tilePx, tilePx, tilePx);
+          scheduleTextureFlush();
+        };
+        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+        activeImages.push(img);
+      }
     }
+  };
+
+  if (startDelayMs > 0) {
+    startTimer = setTimeout(beginLoadingTiles, startDelayMs);
+  } else {
+    beginLoadingTiles();
   }
 
   // Exact conformal EPSG:3857 ground-metric plane bounds (0.000m alignment with all 3D roads & buildings!)
@@ -240,6 +265,14 @@ function buildSatelliteTilePlane(
 
   const cancelLoads = () => {
     disposed = true;
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (startTimer !== null) {
+      clearTimeout(startTimer);
+      startTimer = null;
+    }
     for (const img of activeImages) {
       img.onload = null;
       img.src = '';
@@ -1455,11 +1488,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       outerGround.renderOrder = 0;
       scene.add(outerGround);
 
-      const satOuter = buildSatelliteTilePlane(15, 4, 0.0, maxAniso, [75.915, 14.453], false);
+      const satOuter = buildSatelliteTilePlane(15, 3, 0.0, maxAniso, [75.915, 14.453], false, 0);
       satOuter.mesh.renderOrder = 1;
-      const satMidHD = buildSatelliteTilePlane(17, 5, 0.0, maxAniso, [75.915, 14.456], true);
+      const satMidHD = buildSatelliteTilePlane(17, 3, 0.0, maxAniso, [75.915, 14.456], true, 650);
       satMidHD.mesh.renderOrder = 2;
-      const satUltraCore = buildSatelliteTilePlane(18, 4, 0.0, maxAniso, [75.918, 14.458], true);
+      const satUltraCore = buildSatelliteTilePlane(18, 2, 0.0, maxAniso, [75.918, 14.458], true, 1500);
       satUltraCore.mesh.renderOrder = 3;
       const satPlanes = [satOuter, satMidHD, satUltraCore];
       scene.add(satOuter.mesh, satMidHD.mesh, satUltraCore.mesh);
@@ -2519,6 +2552,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         scene.add(mesh.group);
         return {
           id: seedItem.vehicleId,
+          routeId: seedItem.routeId,
           busNumber: seedItem.busNumber,
           routeNumber: route.routeNumber,
           destination: seedItem.direction === 'outbound' ? route.destination : route.origin,
@@ -3204,10 +3238,10 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             return;
           }
           renderedFrames += 1;
-          // Smooth 60fps during direct 3D interaction/flights; calm 24fps while user reads/scrolls panels
+          // Locked 60fps whenever visible and playing (no choppy 24fps cap!)
           const isFlying = Boolean(camFlightRef.current && camFlightRef.current.frames > 0);
-          const isBoosted = now < interactionBoostUntil || isFlying;
-          if (!isBoosted && now - lastRenderMs < 42) {
+          const isBoosted = now < interactionBoostUntil || isFlying || propsRef.current.isPlaying;
+          if (!isBoosted && now - lastRenderMs < 33) {
             return;
           }
           lastRenderMs = now;
@@ -3678,7 +3712,12 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           const showWasteLayer = layers ? layers.wasteVehicles : true;
           const showHospLayer = layers ? layers.hospitals : true;
 
-          for (const bus of simBuses) bus.mesh.group.visible = showBusesLayer;
+          const routeFilter = p.filteredBusRouteIds;
+          for (const bus of simBuses) {
+            bus.mesh.group.visible =
+              showBusesLayer &&
+              (!routeFilter || routeFilter.length === 0 || routeFilter.includes(bus.routeId));
+          }
           for (const amb of simAmbulances) amb.mesh.group.visible = showAmbLayer;
           for (const hg of hospitalGroups) hg.visible = showHospLayer;
           const showBusStopsLayer = p.showBusStops ?? showBusesLayer;

@@ -6,7 +6,6 @@
  * strictly separated from public road accountability records.
  */
 
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
   DEMO_CONTRACTORS,
@@ -20,6 +19,7 @@ import {
   type RepairRecord,
   type RoadSection,
 } from '@/domain/roadtraceEngine';
+import { readJsonAtomic, withFileLock, writeJsonAtomic } from './atomicStore';
 import { getRuntimeDataDir } from './runtimeDataDir';
 
 const DATA_DIR = getRuntimeDataDir();
@@ -42,47 +42,44 @@ function createInitialState(): RoadtraceState {
 }
 
 export async function getRoadtraceState(): Promise<RoadtraceState> {
-  try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<RoadtraceState>;
-    if (Array.isArray(parsed.sections) && parsed.sections.length > 0) {
-      const demoById = new Map(DEMO_ROAD_SECTIONS.map((s) => [s.id, s]));
-      const mergedSections: RoadSection[] = parsed.sections.map((sec) => {
-        const seed = demoById.get(sec.id);
-        if (!seed) return sec;
-        return {
-          ...sec,
-          pavementType: sec.pavementType !== undefined ? sec.pavementType : seed.pavementType,
-          dlpMonths: sec.dlpMonths !== undefined ? sec.dlpMonths : seed.dlpMonths,
-          dlpCompletionDate:
-            sec.dlpCompletionDate !== undefined ? sec.dlpCompletionDate : seed.dlpCompletionDate,
-          responsibleOfficerRole: sec.responsibleOfficerRole ?? seed.responsibleOfficerRole,
-        };
-      });
-      for (const seed of DEMO_ROAD_SECTIONS) {
-        if (!mergedSections.some((s) => s.id === seed.id)) {
-          mergedSections.push(structuredClone(seed));
-        }
-      }
-      const existingContractors = Array.isArray(parsed.contractors)
-        ? [...parsed.contractors]
-        : structuredClone(DEMO_CONTRACTORS);
-      for (const seedC of DEMO_CONTRACTORS) {
-        if (!existingContractors.some((c) => c.id === seedC.id)) {
-          existingContractors.push(structuredClone(seedC));
-        }
-      }
+  const parsed = await readJsonAtomic<Partial<RoadtraceState>>(STORE_PATH, createInitialState, 1500);
+  if (Array.isArray(parsed.sections) && parsed.sections.length > 0) {
+    const demoById = new Map(DEMO_ROAD_SECTIONS.map((s) => [s.id, s]));
+    const mergedSections: RoadSection[] = parsed.sections.map((sec) => {
+      const seed = demoById.get(sec.id);
+      if (!seed) return sec;
       return {
-        sections: mergedSections,
-        repairs: Array.isArray(parsed.repairs) ? parsed.repairs : structuredClone(DEMO_REPAIR_RECORDS),
-        investigations: Array.isArray(parsed.investigations)
-          ? parsed.investigations
-          : structuredClone(DEMO_RECURRENCE_INVESTIGATIONS),
-        contractors: existingContractors,
+        ...sec,
+        beforePhotoUrl: seed.beforePhotoUrl ?? sec.beforePhotoUrl,
+        afterPhotoUrl: seed.afterPhotoUrl ?? sec.afterPhotoUrl,
+        pavementType: sec.pavementType !== undefined ? sec.pavementType : seed.pavementType,
+        dlpMonths: sec.dlpMonths !== undefined ? sec.dlpMonths : seed.dlpMonths,
+        dlpCompletionDate:
+          sec.dlpCompletionDate !== undefined ? sec.dlpCompletionDate : seed.dlpCompletionDate,
+        responsibleOfficerRole: sec.responsibleOfficerRole ?? seed.responsibleOfficerRole,
       };
+    });
+    for (const seed of DEMO_ROAD_SECTIONS) {
+      if (!mergedSections.some((s) => s.id === seed.id)) {
+        mergedSections.push(structuredClone(seed));
+      }
     }
-  } catch {
-    // Seed from demo baseline
+    const existingContractors = Array.isArray(parsed.contractors)
+      ? [...parsed.contractors]
+      : structuredClone(DEMO_CONTRACTORS);
+    for (const seedC of DEMO_CONTRACTORS) {
+      if (!existingContractors.some((c) => c.id === seedC.id)) {
+        existingContractors.push(structuredClone(seedC));
+      }
+    }
+    return {
+      sections: mergedSections,
+      repairs: Array.isArray(parsed.repairs) ? parsed.repairs : structuredClone(DEMO_REPAIR_RECORDS),
+      investigations: Array.isArray(parsed.investigations)
+        ? parsed.investigations
+        : structuredClone(DEMO_RECURRENCE_INVESTIGATIONS),
+      contractors: existingContractors,
+    };
   }
   const initial = createInitialState();
   await saveRoadtraceState(initial);
@@ -90,12 +87,7 @@ export async function getRoadtraceState(): Promise<RoadtraceState> {
 }
 
 async function saveRoadtraceState(state: RoadtraceState): Promise<void> {
-  try {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(STORE_PATH, JSON.stringify(state, null, 2), 'utf8');
-  } catch {
-    // Non-fatal on read-only fs
-  }
+  await writeJsonAtomic(STORE_PATH, state);
 }
 
 export async function reportRecurrenceOnSection(params: {
@@ -103,6 +95,7 @@ export async function reportRecurrenceOnSection(params: {
   description: string;
   currentPhotoUrl?: string | null;
 }): Promise<{ investigation: RecurrenceInvestigation; section: RoadSection } | null> {
+  return withFileLock(STORE_PATH, async () => {
   const state = await getRoadtraceState();
   const section = state.sections.find((s) => s.id === params.roadSectionId);
   if (!section) return null;
@@ -136,6 +129,7 @@ export async function reportRecurrenceOnSection(params: {
   state.investigations = [investigation, ...state.investigations];
   await saveRoadtraceState(state);
   return { investigation, section };
+  });
 }
 
 export async function submitContractorResponse(params: {
@@ -144,6 +138,7 @@ export async function submitContractorResponse(params: {
   message: string;
   type: ContractorDisputeEntry['type'];
 }): Promise<ContractorRecord | null> {
+  return withFileLock(STORE_PATH, async () => {
   const state = await getRoadtraceState();
   const contractor = state.contractors.find((c) => c.id === params.contractorId);
   if (!contractor) return null;
@@ -159,6 +154,7 @@ export async function submitContractorResponse(params: {
   contractor.contractorResponses = [entry, ...contractor.contractorResponses];
   await saveRoadtraceState(state);
   return contractor;
+  });
 }
 
 export async function adminUpdateRoadtraceFinding(params: {
@@ -167,9 +163,11 @@ export async function adminUpdateRoadtraceFinding(params: {
   findingNote?: string;
   workOrderId?: string;
   contractorId?: string;
+  afterPhotoUrl?: string | null;
   investigationId?: string;
   investigationStatus?: RecurrenceInvestigation['status'];
 }): Promise<RoadtraceState | null> {
+  return withFileLock(STORE_PATH, async () => {
   const state = await getRoadtraceState();
   const section = state.sections.find((s) => s.id === params.roadSectionId);
   if (!section) return null;
@@ -177,6 +175,10 @@ export async function adminUpdateRoadtraceFinding(params: {
   if (params.stage) section.currentStatus = params.stage;
   if (params.workOrderId) section.workOrderId = params.workOrderId;
   if (params.contractorId) section.contractorId = params.contractorId;
+  if (params.afterPhotoUrl) {
+    section.afterPhotoUrl = params.afterPhotoUrl;
+    section.afterPhotoDate = new Date().toISOString().slice(0, 10);
+  }
   if (params.findingNote) {
     section.confirmedInspectionFindings = [
       `${new Date().toISOString().slice(0, 10)}: ${params.findingNote}`,
@@ -203,4 +205,5 @@ export async function adminUpdateRoadtraceFinding(params: {
 
   await saveRoadtraceState(state);
   return state;
+  });
 }

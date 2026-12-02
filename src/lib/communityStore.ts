@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { withFileLock, writeJsonAtomic } from './atomicStore';
 import { getRuntimeDataDir } from './runtimeDataDir';
 import { DAVANGERE_CENTER, SEED_DEMO_REPORTS } from '@/data/davangereGeo';
 import {
@@ -198,15 +199,7 @@ async function ensureStore(): Promise<CivicReport[]> {
 const inMemoryConfirmedVoters = new Map<string, Set<string>>();
 
 async function saveStore(reports: CivicReport[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmpPath = `${STORE_PATH}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
-  await fs.writeFile(tmpPath, JSON.stringify(reports, null, 2), 'utf8');
-  try {
-    await fs.rename(tmpPath, STORE_PATH);
-  } catch {
-    await fs.writeFile(STORE_PATH, JSON.stringify(reports, null, 2), 'utf8');
-    await fs.unlink(tmpPath).catch(() => {});
-  }
+  await writeJsonAtomic(STORE_PATH, reports);
 }
 
 export async function listReports(): Promise<CivicReport[]> {
@@ -243,6 +236,7 @@ export async function createReport(
   input: z.infer<typeof CreateReportSchema>,
   precomputedAi?: ReportAiVerification
 ): Promise<CivicReport> {
+  return withFileLock(STORE_PATH, async () => {
   const reports = await ensureStore();
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
@@ -310,6 +304,7 @@ export async function createReport(
   reports.unshift(report);
   await saveStore(reports);
   return report;
+  });
 }
 
 /**
@@ -409,6 +404,7 @@ export async function patchReportWithVoter(
   payload: z.infer<typeof PatchReportSchema>,
   voter?: VoterPatchContext | null
 ): Promise<PatchReportResult | null> {
+  return withFileLock(STORE_PATH, async () => {
   const reports = await ensureStore();
   const index = reports.findIndex((r) => r.id === id);
   if (index === -1) return null;
@@ -588,6 +584,7 @@ export async function patchReportWithVoter(
   reports[index] = target;
   await saveStore(reports);
   return { report: target, changed: true };
+  });
 }
 
 export async function patchReport(

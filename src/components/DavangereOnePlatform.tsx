@@ -74,7 +74,11 @@ import { GameLeaderboardView } from './GameLeaderboardView';
 import { GeoSatelliteStreetModal, type GeoInspectionTarget } from './GeoSatelliteStreetModal';
 import { MobilePhonePreviewStudio } from './MobilePhonePreviewStudio';
 import { OfficialRecordsPortal } from './OfficialRecordsPortal';
-import type { PortalMapMarker, PortalMapRouteLine } from './PortalSatelliteMap';
+import type {
+  HomeToVehicleConnector,
+  PortalMapMarker,
+  PortalMapRouteLine,
+} from './PortalSatelliteMap';
 import { SmartBusApp } from './SmartBusApp';
 import { UrbanixLogo } from './UrbanixLogo';
 import { WasteTipperApp } from './WasteTipperApp';
@@ -125,6 +129,18 @@ function computeRouteFareRange(stopCount: number): string {
   return `₹${minFare}–₹${maxFare}`;
 }
 
+function samplePolylineAtT(coords: LngLat[], tRaw: number): LngLat {
+  if (coords.length === 0) return DAVANGERE_CENTER;
+  if (coords.length === 1) return coords[0]!;
+  const t = Math.max(0, Math.min(1, tRaw));
+  const scaled = t * (coords.length - 1);
+  const idx = Math.min(coords.length - 2, Math.floor(scaled));
+  const frac = scaled - idx;
+  const a = coords[idx]!;
+  const b = coords[idx + 1]!;
+  return [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+}
+
 function findNearestAtlasLabel(coord: LngLat): string {
   let nearest = DAVANGERE_AREAS_ATLAS[0]!;
   let best = Infinity;
@@ -155,6 +171,8 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
   const [selectedBusRouteId, setSelectedBusRouteId] = useState<string>(
     BUS_ROUTES[0]?.id ?? 'route-101'
   );
+  const [appliedBusRouteIds, setAppliedBusRouteIds] = useState<string[] | null>(null);
+  const [appliedBusTripLabel, setAppliedBusTripLabel] = useState<string | null>(null);
   const [selectedWasteVehicleId, setSelectedWasteVehicleId] = useState<string | null>(
     DAVANGERE_WASTE_FLEET_SEEDS[0]?.vehicleId ?? null
   );
@@ -260,11 +278,28 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
     return () => window.removeEventListener('keydown', onKey);
   }, [fullScreenSim]);
 
-  // Simulated Bus & Waste Providers (calm 4s tick so UI stays locked at 60fps)
+  // Simulated Bus, 108 Ambulance & Waste Providers (1.6s tick, 60fps interpolated inside 2D Map!)
   const busProviderRef = useRef<DemoBusSimulationProvider | null>(null);
   const wasteProviderRef = useRef<DemoWasteSimulationProvider | null>(null);
   const [vehicles, setVehicles] = useState<BusVehicleState[]>([]);
   const [wasteVehicles, setWasteVehicles] = useState<WasteVehicleState[]>([]);
+  const [liveAmbulances, setLiveAmbulances] = useState<
+    Array<{
+      id: string;
+      regNumber: string;
+      directDemoNumber: string;
+      demoStatus: 'empty' | 'engaged';
+      coordinate: LngLat;
+    }>
+  >(() =>
+    DEMO_AMBULANCE_FLEET.map((a) => ({
+      id: a.id,
+      regNumber: a.regNumber,
+      directDemoNumber: a.directDemoNumber,
+      demoStatus: a.demoStatus,
+      coordinate: a.coordinate,
+    }))
+  );
 
   useEffect(() => {
     busProviderRef.current = new DemoBusSimulationProvider(
@@ -283,10 +318,29 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
       if (wasteProviderRef.current) {
         setWasteVehicles(wasteProviderRef.current.getVehicles(tick, Date.now()));
       }
-      tick += 2;
+      // Smoothly move ALL 108 Ambulances along their Davangere corridors in 2D map too!
+      setLiveAmbulances(
+        DEMO_AMBULANCE_FLEET.map((unit, idx) => {
+          const pathCoords =
+            unit.routeIndex === -1
+              ? EMERGENCY_GREENWAVE_ROUTE
+              : BUS_ROUTES[unit.routeIndex]?.coordinates ?? EMERGENCY_GREENWAVE_ROUTE;
+          const speed = unit.demoStatus === 'engaged' ? 0.022 : 0.013;
+          const rawCycle = (unit.initialT + tick * speed + idx * 0.07) % 2;
+          const pingPongT = rawCycle <= 1 ? rawCycle : 2 - rawCycle;
+          return {
+            id: unit.id,
+            regNumber: unit.regNumber,
+            directDemoNumber: unit.directDemoNumber,
+            demoStatus: unit.demoStatus,
+            coordinate: samplePolylineAtT(pathCoords, pingPongT),
+          };
+        })
+      );
+      tick += 1;
     };
     sync();
-    const id = window.setInterval(sync, 4000);
+    const id = window.setInterval(sync, 1600);
     return () => window.clearInterval(id);
   }, []);
 
@@ -477,15 +531,26 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
 
   const map2DRouteLines = useMemo<PortalMapRouteLine[]>(() => {
     if (workspace === 'bus') {
-      const active = BUS_ROUTES.find((r) => r.id === selectedBusRouteId) ?? BUS_ROUTES[0];
-      if (!active) return [];
-      const coords =
-        active.coordinates.length >= 2
-          ? active.coordinates
-          : active.stopIds
-              .map((id) => BUS_STOP_PASSPORTS.find((s) => s.id === id)?.coordinate)
-              .filter((c): c is LngLat => Boolean(c));
-      return [{ id: active.id, color: '#0d7480', coordinates: coords, width: 5 }];
+      const targetIds =
+        appliedBusRouteIds && appliedBusRouteIds.length > 0
+          ? appliedBusRouteIds
+          : [selectedBusRouteId];
+      const matchingRoutes = BUS_ROUTES.filter((r) => targetIds.includes(r.id));
+      const list = matchingRoutes.length > 0 ? matchingRoutes : BUS_ROUTES.slice(0, 1);
+      return list.map((active, idx) => {
+        const coords =
+          active.coordinates.length >= 2
+            ? active.coordinates
+            : active.stopIds
+                .map((id) => BUS_STOP_PASSPORTS.find((s) => s.id === id)?.coordinate)
+                .filter((c): c is LngLat => Boolean(c));
+        return {
+          id: active.id,
+          color: idx === 0 ? '#0d7480' : '#0284c7',
+          coordinates: coords,
+          width: idx === 0 ? 5.5 : 4,
+        };
+      });
     }
     if (workspace === 'waste') {
       return DAVANGERE_WASTE_FLEET_SEEDS.map((s) => ({
@@ -506,16 +571,18 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
       ];
     }
     return [];
-  }, [greenWaveActive, selectedBusRouteId, selectedWasteVehicleId, workspace]);
+  }, [appliedBusRouteIds, greenWaveActive, selectedBusRouteId, selectedWasteVehicleId, workspace]);
 
   const map2DMarkers = useMemo<PortalMapMarker[]>(() => {
+    const homeCoord = watchPlace?.coordinate ?? userLocation.coordinate;
+    const homeLabel = watchPlace?.label ?? userLocation.label;
     const userPin: PortalMapMarker = {
-      id: 'user-gps',
-      label: userLocation.label,
-      subtitle: 'GPS',
-      coordinate: userLocation.coordinate,
-      color: '#0d7480',
-      badge: 'YOU',
+      id: 'user-home-pin',
+      label: homeLabel,
+      subtitle: 'Pinned Home / GPS',
+      coordinate: homeCoord,
+      color: '#16A34A',
+      badge: 'HOME',
       active: true,
     };
 
@@ -553,7 +620,11 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
     }
 
     if (workspace === 'bus') {
-      const busPins: PortalMapMarker[] = vehicles.slice(0, 14).map((v) => ({
+      const filteredBuses =
+        appliedBusRouteIds && appliedBusRouteIds.length > 0
+          ? vehicles.filter((v) => appliedBusRouteIds.includes(v.routeId))
+          : vehicles.slice(0, 14);
+      const busPins: PortalMapMarker[] = filteredBuses.map((v) => ({
         id: v.vehicleId,
         label: `${v.routeNumber} · ${v.busNumber}`,
         subtitle: `${Math.round(v.speedKmh ?? 24)} km/h`,
@@ -561,8 +632,19 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         color: v.routeId === selectedBusRouteId ? '#0d7480' : '#0369a1',
         badge: v.routeNumber,
         active: v.routeId === selectedBusRouteId,
+        moving: true,
       }));
-      const stopPins: PortalMapMarker[] = BUS_STOP_PASSPORTS.slice(0, 12).map((s) => ({
+      const activeRoutes = BUS_ROUTES.filter((r) =>
+        appliedBusRouteIds && appliedBusRouteIds.length > 0
+          ? appliedBusRouteIds.includes(r.id)
+          : r.id === selectedBusRouteId
+      );
+      const activeStopIds = new Set(activeRoutes.flatMap((r) => r.stopIds));
+      const stopPool =
+        activeStopIds.size > 0
+          ? BUS_STOP_PASSPORTS.filter((s) => activeStopIds.has(s.id))
+          : BUS_STOP_PASSPORTS.slice(0, 12);
+      const stopPins: PortalMapMarker[] = stopPool.map((s) => ({
         id: s.id,
         label: localizeDomainText(s.name, locale),
         subtitle: localizeDomainText(s.corridor, locale),
@@ -585,7 +667,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         badge: 'HOSP',
         iconType: 'health',
       }));
-      const ambPins: PortalMapMarker[] = DEMO_AMBULANCE_FLEET.map((a) => ({
+      const ambPins: PortalMapMarker[] = liveAmbulances.map((a) => ({
         id: a.id,
         label: `108 ${a.regNumber}`,
         subtitle: a.directDemoNumber,
@@ -593,6 +675,8 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         color: '#e11d48',
         badge: '108',
         iconType: 'health',
+        active: sheetSelection?.kind === 'ambulance' && sheetSelection.ambulanceId === a.id,
+        moving: true,
       }));
       return [userPin, ...hospPins, ...ambPins];
     }
@@ -607,6 +691,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         badge: w.role === 'door_to_door_tipper' ? 'TIPPER' : 'COMP',
         iconType: 'nature',
         active: w.vehicleId === selectedWasteVehicleId,
+        moving: true,
       }));
       return [userPin, ...tipperPins];
     }
@@ -625,10 +710,20 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
       }));
     const busPins: PortalMapMarker[] = vehicles.slice(0, 6).map((v) => ({
       id: v.vehicleId,
-      label: v.routeNumber,
+      label: `${v.routeNumber} · ${v.busNumber}`,
       coordinate: v.coordinate,
       color: '#0369a1',
       badge: 'BUS',
+      moving: true,
+    }));
+    const ambPins: PortalMapMarker[] = liveAmbulances.slice(0, 4).map((a) => ({
+      id: a.id,
+      label: `108 ${a.regNumber}`,
+      coordinate: a.coordinate,
+      color: '#e11d48',
+      badge: '108',
+      iconType: 'health',
+      moving: true,
     }));
     const wastePins: PortalMapMarker[] = wasteVehicles.slice(0, 4).map((w) => ({
       id: w.vehicleId,
@@ -637,17 +732,147 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
       color: '#059669',
       badge: 'SWM',
       iconType: 'nature',
+      moving: true,
     }));
-    return [userPin, ...hospPins, ...busPins, ...wastePins];
+    return [userPin, ...hospPins, ...busPins, ...ambPins, ...wastePins];
   }, [
+    appliedBusRouteIds,
     copy.cpInsufficientData,
+    liveAmbulances,
     locale,
     reports,
     selectedBusRouteId,
     selectedWasteVehicleId,
+    sheetSelection,
     userLocation,
     vehicles,
     wasteVehicles,
+    watchPlace,
+    workspace,
+  ]);
+
+  // Glowing Green Connector Line from Home Pin -> Tracked Moving Vehicle in 2D Map
+  const map2DGreenConnector = useMemo<HomeToVehicleConnector | null>(() => {
+    const homeCoord = watchPlace?.coordinate ?? userLocation.coordinate;
+    const homeLabel = watchPlace?.label ?? 'My Home';
+
+    if (workspace === 'waste') {
+      const target =
+        wasteVehicles.find((w) => w.vehicleId === selectedWasteVehicleId) ??
+        wasteVehicles
+          .slice()
+          .sort(
+            (a, b) =>
+              haversineMeters(homeCoord, a.coordinate) - haversineMeters(homeCoord, b.coordinate)
+          )[0];
+      if (!target) return null;
+      return {
+        from: homeCoord,
+        to: target.coordinate,
+        targetMarkerId: target.vehicleId,
+        fromLabel: homeLabel,
+        toLabel: `Waste Tipper ${target.regNumber}`,
+      };
+    }
+
+    if (workspace === 'bus') {
+      const pool =
+        appliedBusRouteIds && appliedBusRouteIds.length > 0
+          ? vehicles.filter((v) => appliedBusRouteIds.includes(v.routeId))
+          : vehicles;
+      const target =
+        (sheetSelection?.kind === 'bus'
+          ? pool.find((v) => v.vehicleId === sheetSelection.busId)
+          : undefined) ??
+        pool
+          .slice()
+          .sort(
+            (a, b) =>
+              haversineMeters(homeCoord, a.coordinate) - haversineMeters(homeCoord, b.coordinate)
+          )[0];
+      if (!target) return null;
+      return {
+        from: homeCoord,
+        to: target.coordinate,
+        targetMarkerId: target.vehicleId,
+        fromLabel: homeLabel,
+        toLabel: `Bus ${target.routeNumber} (${target.busNumber})`,
+      };
+    }
+
+    if (workspace === 'ambulance') {
+      const target =
+        (sheetSelection?.kind === 'ambulance'
+          ? liveAmbulances.find((a) => a.id === sheetSelection.ambulanceId)
+          : undefined) ??
+        liveAmbulances
+          .slice()
+          .sort(
+            (a, b) =>
+              haversineMeters(homeCoord, a.coordinate) - haversineMeters(homeCoord, b.coordinate)
+          )[0];
+      if (!target) return null;
+      return {
+        from: homeCoord,
+        to: target.coordinate,
+        targetMarkerId: target.id,
+        fromLabel: homeLabel,
+        toLabel: `108 Ambulance ${target.regNumber}`,
+      };
+    }
+
+    if (workspace === 'home') {
+      if (sheetSelection?.kind === 'bus') {
+        const b = vehicles.find((v) => v.vehicleId === sheetSelection.busId);
+        if (b) {
+          return {
+            from: homeCoord,
+            to: b.coordinate,
+            targetMarkerId: b.vehicleId,
+            fromLabel: homeLabel,
+            toLabel: `Bus ${b.routeNumber}`,
+          };
+        }
+      }
+      if (sheetSelection?.kind === 'ambulance') {
+        const a = liveAmbulances.find((x) => x.id === sheetSelection.ambulanceId);
+        if (a) {
+          return {
+            from: homeCoord,
+            to: a.coordinate,
+            targetMarkerId: a.id,
+            fromLabel: homeLabel,
+            toLabel: `108 ${a.regNumber}`,
+          };
+        }
+      }
+      const nearestTipper = wasteVehicles
+        .slice()
+        .sort(
+          (a, b) =>
+            haversineMeters(homeCoord, a.coordinate) - haversineMeters(homeCoord, b.coordinate)
+        )[0];
+      if (nearestTipper) {
+        return {
+          from: homeCoord,
+          to: nearestTipper.coordinate,
+          targetMarkerId: nearestTipper.vehicleId,
+          fromLabel: homeLabel,
+          toLabel: `Nearest SWM ${nearestTipper.regNumber}`,
+        };
+      }
+    }
+
+    return null;
+  }, [
+    appliedBusRouteIds,
+    liveAmbulances,
+    selectedWasteVehicleId,
+    sheetSelection,
+    userLocation.coordinate,
+    vehicles,
+    wasteVehicles,
+    watchPlace,
     workspace,
   ]);
 
@@ -708,6 +933,29 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         zoom: 15.4,
         seq: (prev?.seq ?? 0) + 1,
       }));
+    },
+    []
+  );
+
+  const handleAppliedBusRoutesChange = useCallback(
+    (routeIds: string[] | null, tripLabel?: string | null) => {
+      setAppliedBusRouteIds(routeIds);
+      setAppliedBusTripLabel(tripLabel ?? null);
+    },
+    []
+  );
+
+  const handleWasteHomeChanged = useCallback(
+    (home: { coordinate: LngLat; label: string; assignedVehicleId: string }) => {
+      setWatchPlace((prev) =>
+        prev &&
+        prev.label === home.label &&
+        prev.coordinate[0] === home.coordinate[0] &&
+        prev.coordinate[1] === home.coordinate[1]
+          ? prev
+          : { coordinate: home.coordinate, label: home.label, radiusMeters: 1200 }
+      );
+      setSelectedWasteVehicleId(home.assignedVehicleId);
     },
     []
   );
@@ -1512,6 +1760,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                         setSheetSelection({ kind: 'bus', busId, clickSeq: clickCounter + 1 });
                       }
                     }}
+                    onAppliedRoutesChange={handleAppliedBusRoutesChange}
                     onOpenStreetView={(coord, label) => {
                       flyTo(coord, { dist: 28 });
                       setGeoModalTarget({
@@ -1581,6 +1830,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       }
                       flyTo(coord, { wasteVehicleId: vehicleId, dist: 36 });
                     }}
+                    onHomeChanged={handleWasteHomeChanged}
                   />
                 </div>
               )}
@@ -1599,6 +1849,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                 speedMultiplier={1}
                 greenWaveActive={greenWaveActive}
                 selectedBusId={sheetSelection?.kind === 'bus' ? sheetSelection.busId : null}
+                filteredBusRouteIds={workspace === 'bus' ? appliedBusRouteIds : null}
                 selectedAmbulanceId={
                   sheetSelection?.kind === 'ambulance' ? sheetSelection.ambulanceId : null
                 }
@@ -1665,10 +1916,27 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   title={`URBANIX 2D · ${workspace.toUpperCase()}`}
                   markers={map2DMarkers}
                   routeLines={map2DRouteLines}
+                  greenConnector={map2DGreenConnector}
                   focusCoord={map2DFocus}
                   dropPinMode={dropPinMode}
                   droppedPinCoord={droppedPin?.coordinate ?? null}
                   onPickCoordinate={(coord, label) => handlePinDroppedFromMap(coord, label)}
+                  onSelectMarker={(mk) => {
+                    if (vehicles.some((v) => v.vehicleId === mk.id)) {
+                      setClickCounter((c) => c + 1);
+                      setSheetSelection({ kind: 'bus', busId: mk.id, clickSeq: clickCounter + 1 });
+                    } else if (liveAmbulances.some((a) => a.id === mk.id)) {
+                      setClickCounter((c) => c + 1);
+                      setSheetSelection({
+                        kind: 'ambulance',
+                        ambulanceId: mk.id,
+                        clickSeq: clickCounter + 1,
+                      });
+                    } else if (wasteVehicles.some((w) => w.vehicleId === mk.id)) {
+                      setSelectedWasteVehicleId(mk.id);
+                      setSheetSelection({ kind: 'waste', vehicleId: mk.id });
+                    }
+                  }}
                   onOpenStreetView={(coord, label, mode) =>
                     setGeoModalTarget({
                       coordinate: coord,
@@ -1678,6 +1946,30 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                     })
                   }
                 />
+              </div>
+            )}
+
+            {workspace === 'bus' && appliedBusRouteIds && appliedBusRouteIds.length > 0 && (
+              <div className="pointer-events-auto absolute left-3 top-14 z-20 flex items-center gap-2 rounded-xl border border-sky-400/45 bg-[#091a24]/92 px-3 py-1.5 text-[11px] font-bold text-sky-200 shadow-lg backdrop-blur-md">
+                <Bus className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <span className="truncate max-w-[260px] sm:max-w-sm">
+                  Route Filter: {appliedBusTripLabel ?? 'Selected Trip'} (
+                  {vehicles.filter((v) => appliedBusRouteIds.includes(v.routeId)).length} active bus
+                  {vehicles.filter((v) => appliedBusRouteIds.includes(v.routeId)).length === 1
+                    ? ''
+                    : 'es'}
+                  )
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedBusRouteIds(null);
+                    setAppliedBusTripLabel(null);
+                  }}
+                  className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/25"
+                >
+                  Show All
+                </button>
               </div>
             )}
 

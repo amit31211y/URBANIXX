@@ -19,6 +19,7 @@ import {
   MapPin,
   Moon,
   Phone,
+  RefreshCw,
   Route,
   Search,
   ShieldCheck,
@@ -35,7 +36,11 @@ import {
   GeoSatelliteStreetModal,
   type GeoInspectionTarget,
 } from '@/components/GeoSatelliteStreetModal';
-import type { PortalMapMarker, PortalMapRouteLine } from '@/components/PortalSatelliteMap';
+import type {
+  HomeToVehicleConnector,
+  PortalMapMarker,
+  PortalMapRouteLine,
+} from '@/components/PortalSatelliteMap';
 import { SmartBusApp } from '@/components/SmartBusApp';
 import { UrbanixLogo } from '@/components/UrbanixLogo';
 import { WasteTipperApp } from '@/components/WasteTipperApp';
@@ -46,10 +51,11 @@ import {
   DAVANGERE_LANDMARKS,
   DEMO_AMBULANCE_FLEET,
   DEMO_VEHICLE_SEEDS,
+  EMERGENCY_GREENWAVE_ROUTE,
 } from '@/data/davangereGeo';
 import { OFFICIAL_DAVANGERE_RECORDS, type OfficialRecordCategory } from '@/data/davangereOfficialRecords';
 import { DAVANGERE_WASTE_FLEET_SEEDS, DAVANGERE_WASTE_STREETS } from '@/data/davangereWasteData';
-import { DemoBusSimulationProvider } from '@/domain/busProvider';
+import { DemoBusSimulationProvider, haversineMeters } from '@/domain/busProvider';
 import {
   buildRtiPaperworkRequestText,
   PUBLIC_DAVANGERE_CONTRACTORS,
@@ -101,6 +107,18 @@ function toTelHref(raw: string): string {
   return `tel:${raw.replace(/[^\d+]/g, '')}`;
 }
 
+function sampleMobilePolyline(coords: LngLat[], tRaw: number): LngLat {
+  if (coords.length === 0) return DAVANGERE_CENTER;
+  if (coords.length === 1) return coords[0]!;
+  const t = Math.max(0, Math.min(1, tRaw));
+  const scaled = t * (coords.length - 1);
+  const idx = Math.min(coords.length - 2, Math.floor(scaled));
+  const frac = scaled - idx;
+  const a = coords[idx]!;
+  const b = coords[idx + 1]!;
+  return [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+}
+
 export function UrbanixMobileApp({
   platform = 'ios',
   embeddedInFrame = false,
@@ -149,6 +167,16 @@ export function UrbanixMobileApp({
     radiusMeters: number;
   } | null>(null);
   const [greenWaveActive, setGreenWaveActive] = useState(false);
+  const [appliedBusRouteIds, setAppliedBusRouteIds] = useState<string[] | null>(null);
+  const [syncingReports, setSyncingReports] = useState(false);
+  const [mobileAmbulances, setMobileAmbulances] = useState(() =>
+    DEMO_AMBULANCE_FLEET.map((a) => ({
+      id: a.id,
+      regNumber: a.regNumber,
+      currentArea: a.currentArea,
+      coordinate: a.coordinate,
+    }))
+  );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Slide-up in-phone Interactive 2D Map Sheet & 360° Street View Modal
@@ -190,9 +218,8 @@ export function UrbanixMobileApp({
     onActiveTabChange?.(activeTab, moreTab);
   }, [activeTab, moreTab, onActiveTabChange]);
 
-  // Run standalone bus & waste simulation ONLY when not supplied by parent platform
+  // Run live bus, 108 ambulance & waste simulation smoothly (1.8s tick -> 60fps interpolated inside 2D map)
   useEffect(() => {
-    if (vehiclesExternal && wasteVehiclesExternal) return;
     const busProvider = !vehiclesExternal
       ? new DemoBusSimulationProvider(BUS_ROUTES, BUS_STOP_PASSPORTS, DEMO_VEHICLE_SEEDS)
       : null;
@@ -202,17 +229,54 @@ export function UrbanixMobileApp({
 
     let tick = 10;
     const sync = () => {
+      if (document.hidden) return;
       if (busProvider) setLocalVehicles(busProvider.getVehicles(tick));
       if (wasteProvider) setLocalWasteVehicles(wasteProvider.getVehicles(tick, Date.now()));
-      tick += 2;
+      setMobileAmbulances(
+        DEMO_AMBULANCE_FLEET.map((unit, idx) => {
+          const pathCoords =
+            unit.routeIndex === -1
+              ? EMERGENCY_GREENWAVE_ROUTE
+              : BUS_ROUTES[unit.routeIndex]?.coordinates ?? EMERGENCY_GREENWAVE_ROUTE;
+          const speed = unit.demoStatus === 'engaged' ? 0.022 : 0.013;
+          const rawCycle = (unit.initialT + tick * speed + idx * 0.07) % 2;
+          const pingPongT = rawCycle <= 1 ? rawCycle : 2 - rawCycle;
+          return {
+            id: unit.id,
+            regNumber: unit.regNumber,
+            currentArea: unit.currentArea,
+            coordinate: sampleMobilePolyline(pathCoords, pingPongT),
+          };
+        })
+      );
+      tick += 1;
     };
     sync();
-    const timer = window.setInterval(sync, 3500);
+    const timer = window.setInterval(sync, 1800);
 
     return () => {
       window.clearInterval(timer);
     };
   }, [vehiclesExternal, wasteVehiclesExternal]);
+
+  const handleSyncLatestReports = useCallback(async () => {
+    setSyncingReports(true);
+    try {
+      const res = await fetch('/api/reports', { cache: 'no-store' });
+      if (res.ok) {
+        const d = (await res.json()) as { reports?: CivicReport[] };
+        if (Array.isArray(d.reports)) {
+          if (!reportsExternal) setLocalReports(d.reports);
+          else d.reports.slice(0, 5).forEach((r) => onReportUpdatedExternal?.(r));
+          showToast(`Synced ${d.reports.length} live Davangere reports`);
+        }
+      }
+    } catch {
+      showToast('Offline cache active');
+    } finally {
+      setSyncingReports(false);
+    }
+  }, [onReportUpdatedExternal, reportsExternal, showToast]);
 
   // Support URL deep-link shortcuts from PWA manifest (/mobile?tab=report|sos|bus|waste)
   useEffect(() => {
@@ -298,26 +362,33 @@ export function UrbanixMobileApp({
     setLocale(next);
   };
 
-  // Context-aware markers for the in-phone interactive Esri 2D Map sheet
+  // Context-aware moving markers for the in-phone interactive Esri 2D Map sheet
   const mapMarkers = useMemo<PortalMapMarker[]>(() => {
+    const homeCoord = watchPlace?.coordinate ?? userLocation.coordinate;
+    const homeLabel = watchPlace?.label ?? userLocation.label;
     const you: PortalMapMarker = {
       id: 'mobile-user',
-      label: userLocation.label,
-      subtitle: 'Your GPS',
-      coordinate: userLocation.coordinate,
-      color: '#0d7480',
-      badge: 'YOU',
+      label: homeLabel,
+      subtitle: 'My Home / GPS',
+      coordinate: homeCoord,
+      color: '#16A34A',
+      badge: 'HOME',
       active: true,
     };
 
     if (activeTab === 'bus') {
-      const busPins: PortalMapMarker[] = vehicles.slice(0, 10).map((v) => ({
+      const busPool =
+        appliedBusRouteIds && appliedBusRouteIds.length > 0
+          ? vehicles.filter((v) => appliedBusRouteIds.includes(v.routeId))
+          : vehicles.slice(0, 10);
+      const busPins: PortalMapMarker[] = busPool.map((v) => ({
         id: v.vehicleId,
         label: `${v.routeNumber} · ${v.busNumber}`,
         subtitle: `${Math.round(v.speedKmh ?? 24)} km/h`,
         coordinate: v.coordinate,
         color: '#0d7480',
         badge: v.routeNumber,
+        moving: true,
       }));
       const stopPins: PortalMapMarker[] = BUS_STOP_PASSPORTS.slice(0, 10).map((s) => ({
         id: s.id,
@@ -342,7 +413,7 @@ export function UrbanixMobileApp({
         badge: 'HOSP',
         iconType: 'health',
       }));
-      const ambs: PortalMapMarker[] = DEMO_AMBULANCE_FLEET.map((a) => ({
+      const ambs: PortalMapMarker[] = mobileAmbulances.map((a) => ({
         id: a.id,
         label: `108 ${a.regNumber}`,
         subtitle: a.currentArea,
@@ -350,6 +421,7 @@ export function UrbanixMobileApp({
         color: '#e11d48',
         badge: '108',
         iconType: 'health',
+        moving: true,
       }));
       return [you, ...hosps, ...ambs];
     }
@@ -363,6 +435,7 @@ export function UrbanixMobileApp({
         color: '#059669',
         badge: 'TIPPER',
         iconType: 'nature',
+        moving: true,
       }));
       return [you, ...tippers];
     }
@@ -386,18 +459,89 @@ export function UrbanixMobileApp({
       iconType: 'civic',
     }));
     return [you, ...roadPins, ...repPins];
-  }, [activeTab, locale, moreTab, reports, userLocation, vehicles, wasteVehicles]);
+  }, [
+    activeTab,
+    appliedBusRouteIds,
+    locale,
+    mobileAmbulances,
+    moreTab,
+    reports,
+    userLocation,
+    vehicles,
+    wasteVehicles,
+    watchPlace,
+  ]);
+
+  const mobileGreenConnector = useMemo<HomeToVehicleConnector | null>(() => {
+    const homeCoord = watchPlace?.coordinate ?? userLocation.coordinate;
+    const homeLabel = watchPlace?.label ?? 'My Home';
+
+    if (activeTab === 'bus') {
+      const pool =
+        appliedBusRouteIds && appliedBusRouteIds.length > 0
+          ? vehicles.filter((v) => appliedBusRouteIds.includes(v.routeId))
+          : vehicles;
+      const target = pool
+        .slice()
+        .sort(
+          (a, b) =>
+            haversineMeters(homeCoord, a.coordinate) - haversineMeters(homeCoord, b.coordinate)
+        )[0];
+      if (!target) return null;
+      return {
+        from: homeCoord,
+        to: target.coordinate,
+        targetMarkerId: target.vehicleId,
+        fromLabel: homeLabel,
+        toLabel: `Bus ${target.routeNumber}`,
+      };
+    }
+
+    if (activeTab === 'sos') {
+      const target = mobileAmbulances
+        .slice()
+        .sort(
+          (a, b) =>
+            haversineMeters(homeCoord, a.coordinate) - haversineMeters(homeCoord, b.coordinate)
+        )[0];
+      if (!target) return null;
+      return {
+        from: homeCoord,
+        to: target.coordinate,
+        targetMarkerId: target.id,
+        fromLabel: homeLabel,
+        toLabel: `108 ${target.regNumber}`,
+      };
+    }
+
+    const nearestWaste = wasteVehicles
+      .slice()
+      .sort(
+        (a, b) =>
+          haversineMeters(homeCoord, a.coordinate) - haversineMeters(homeCoord, b.coordinate)
+      )[0];
+    if (!nearestWaste) return null;
+    return {
+      from: homeCoord,
+      to: nearestWaste.coordinate,
+      targetMarkerId: nearestWaste.vehicleId,
+      fromLabel: homeLabel,
+      toLabel: `Tipper ${nearestWaste.regNumber}`,
+    };
+  }, [activeTab, appliedBusRouteIds, mobileAmbulances, userLocation.coordinate, vehicles, wasteVehicles, watchPlace]);
 
   const mapRoutes = useMemo<PortalMapRouteLine[]>(() => {
-    if (activeTab === 'bus' && BUS_ROUTES[0]) {
-      return [
-        {
-          id: BUS_ROUTES[0].id,
-          color: '#0d7480',
-          coordinates: BUS_ROUTES[0].coordinates,
-          width: 4,
-        },
-      ];
+    if (activeTab === 'bus') {
+      const targets =
+        appliedBusRouteIds && appliedBusRouteIds.length > 0
+          ? BUS_ROUTES.filter((r) => appliedBusRouteIds.includes(r.id))
+          : BUS_ROUTES.slice(0, 1);
+      return targets.map((r) => ({
+        id: r.id,
+        color: '#0d7480',
+        coordinates: r.coordinates,
+        width: 4.5,
+      }));
     }
     if (activeTab === 'more' && moreTab === 'waste') {
       return DAVANGERE_WASTE_FLEET_SEEDS.slice(0, 4).map((w) => ({
@@ -408,7 +552,7 @@ export function UrbanixMobileApp({
       }));
     }
     return [];
-  }, [activeTab, moreTab]);
+  }, [activeTab, appliedBusRouteIds, moreTab]);
 
   const filteredContractors = useMemo(
     () =>
@@ -512,9 +656,19 @@ export function UrbanixMobileApp({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            onClick={() => openInteractiveMapAt(userLocation.coordinate)}
+            onClick={handleSyncLatestReports}
+            disabled={syncingReports}
+            title="Sync Live Reports"
+            aria-label="Sync Live Reports"
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition active:scale-95 ${subtleBg}`}
+          >
+            <RefreshCw className={`h-3 w-3 text-[#0d7480] dark:text-[#14b8a6] ${syncingReports ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => openInteractiveMapAt(watchPlace?.coordinate ?? userLocation.coordinate)}
             title="Interactive 2D Map"
-            className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${subtleBg}`}
+            className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold transition active:scale-95 ${subtleBg}`}
           >
             <MapIcon className="h-3 w-3 text-[#0d7480] dark:text-[#14b8a6]" />
             <span>Map</span>
@@ -817,6 +971,7 @@ export function UrbanixMobileApp({
               watchPlace={watchPlace}
               onSetWatchPlace={setWatchPlace}
               onFocusMap={(coord) => openInteractiveMapAt(coord)}
+              onAppliedRoutesChange={(ids) => setAppliedBusRouteIds(ids)}
               onOpenStreetView={(coord, label) =>
                 setStreetModalTarget({ coordinate: [...coord], label, initialMode: 'sv' })
               }
@@ -882,6 +1037,16 @@ export function UrbanixMobileApp({
                   userCoordinate={userLocation.coordinate}
                   onUseCurrentGps={handleRequestGps}
                   onFocusMap={(coord) => openInteractiveMapAt(coord)}
+                  onHomeChanged={(home) =>
+                    setWatchPlace((prev) =>
+                      prev &&
+                      prev.label === home.label &&
+                      prev.coordinate[0] === home.coordinate[0] &&
+                      prev.coordinate[1] === home.coordinate[1]
+                        ? prev
+                        : { coordinate: home.coordinate, label: home.label, radiusMeters: 1200 }
+                    )
+                  }
                 />
               </div>
             )}
@@ -1237,6 +1402,7 @@ export function UrbanixMobileApp({
                 title="Davangere 2D Map"
                 markers={mapMarkers}
                 routeLines={mapRoutes}
+                greenConnector={mobileGreenConnector}
                 focusCoord={mapFocus}
                 heightClass="h-full"
                 onOpenStreetView={(coord, label, mode) =>

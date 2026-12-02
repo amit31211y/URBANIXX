@@ -44,6 +44,7 @@ interface WasteTipperAppProps {
   onToggleDropPinMode?: (active: boolean) => void;
   onUseCurrentGps?: () => void;
   onFocusMap: (coord: LngLat, vehicleId?: string) => void;
+  onHomeChanged?: (home: { coordinate: LngLat; label: string; assignedVehicleId: string }) => void;
 }
 
 interface SavedWasteHome {
@@ -145,6 +146,7 @@ export const WasteTipperApp = React.memo(function WasteTipperApp({
   onToggleDropPinMode,
   onUseCurrentGps,
   onFocusMap,
+  onHomeChanged,
 }: WasteTipperAppProps) {
   const copy = getUrbanixCopy(locale);
   const { isDark } = useTheme();
@@ -206,6 +208,14 @@ export const WasteTipperApp = React.memo(function WasteTipperApp({
       streetId: selectedAtlasArea.assignedWasteStreetId || nearest.streetId,
     };
   }, [savedHome, selectedAtlasArea]);
+
+  useEffect(() => {
+    onHomeChanged?.({
+      coordinate: activeHome.coordinate,
+      label: `My Home · ${activeHome.label}`,
+      assignedVehicleId: activeHome.assignedVehicleId,
+    });
+  }, [activeHome.assignedVehicleId, activeHome.coordinate, activeHome.label, onHomeChanged]);
 
   const matchedStreet = useMemo(
     () =>

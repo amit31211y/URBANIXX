@@ -44,6 +44,7 @@ const PostActionSchema = z.discriminatedUnion('action', [
     findingNote: z.string().trim().min(4).max(500).optional(),
     workOrderId: z.string().trim().max(60).optional(),
     contractorId: z.string().trim().max(40).optional(),
+    afterPhotoUrl: z.string().max(2_500_000).nullable().optional(),
     investigationId: z.string().trim().max(40).optional(),
     investigationStatus: z
       .enum(['open_inspection_recommended', 'inspecting', 'finding_established', 'closed_no_fault'])
