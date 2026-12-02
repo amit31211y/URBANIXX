@@ -1528,7 +1528,7 @@ export const SEED_DEMO_REPORTS: CivicReport[] = [
       afterPhotoDataUrl: '/real-media/footpath-after-clean.jpg',
       isDemo: true,
     },
-    photoDataUrl: '/real-media/footpath-after-clean.jpg',
+    photoDataUrl: '/real-media/feed-damaged-footpath.jpg',
     mediaType: 'photo',
     aiVerification: {
       score: 95,

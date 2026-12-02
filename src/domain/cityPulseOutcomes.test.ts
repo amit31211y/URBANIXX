@@ -162,11 +162,22 @@ describe('CITYPULSE Outcome Engine, Indian Road AI & 120m Spatial Duplicate Guar
   });
 
   it('validates new closed-loop before/after evidence & citizen confirmation PATCH schemas', () => {
+    // Rejects closing an issue without an authenticated data:image after-repair photo
     expect(
       PatchReportSchema.safeParse({
         action: 'resolve_with_evidence',
         afterSummary: 'Cleared pole debris and relaid flush footpath slabs.',
         verifiedBy: 'DCC Engineer',
+      }).success
+    ).toBe(false);
+
+    // Accepts closing an issue when an on-site after-repair photo is provided
+    expect(
+      PatchReportSchema.safeParse({
+        action: 'resolve_with_evidence',
+        afterSummary: 'Cleared pole debris and relaid flush footpath slabs.',
+        verifiedBy: 'DCC Engineer',
+        afterPhotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==',
       }).success
     ).toBe(true);
     expect(

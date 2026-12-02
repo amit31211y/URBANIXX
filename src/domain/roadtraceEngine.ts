@@ -286,6 +286,68 @@ export function classifyDefectRelationship(params: {
 }
 
 /**
+ * Computes a truthful, deterministic Physical Road Condition Score (15–96/100)
+ * strictly from active repeat-defect count, current lifecycle stage, pavement class,
+ * and durability — NEVER arbitrary hardcoded numbers.
+ * Worse broken/recurring roads always score dramatically lower than clean verified corridors.
+ */
+export function computeTruthfulConditionScore(section: RoadSection): {
+  score: number;
+  band: 'critical' | 'poor' | 'fair' | 'good' | 'excellent';
+  label: string;
+  formulaNote: string;
+} {
+  const baseByPavement =
+    section.pavementType === 'CC' ? 92 : section.pavementType === 'DBM' ? 86 : 80;
+  const repeatPenalty = Math.min(48, section.recurringDefectsCount * 15);
+  const stagePenalty =
+    section.currentStatus === 'reported'
+      ? 28
+      : section.currentStatus === 'inspection_pending'
+      ? 22
+      : section.currentStatus === 'verified'
+      ? 14
+      : section.currentStatus === 'assigned' || section.currentStatus === 'work_started'
+      ? 16
+      : 0;
+  const verifiedBonus =
+    section.currentStatus === 'verified_resolved' && section.recurringDefectsCount === 0 ? 4 : 0;
+
+  const score = Math.max(
+    15,
+    Math.min(96, Math.round(baseByPavement - repeatPenalty - stagePenalty + verifiedBonus))
+  );
+
+  const band =
+    score < 35
+      ? 'critical'
+      : score < 55
+      ? 'poor'
+      : score < 70
+      ? 'fair'
+      : score < 85
+      ? 'good'
+      : 'excellent';
+  const label =
+    band === 'critical'
+      ? 'CRITICAL FAILURE'
+      : band === 'poor'
+      ? 'POOR · NEEDS REPAIR'
+      : band === 'fair'
+      ? 'FAIR · WATCH'
+      : band === 'good'
+      ? 'GOOD'
+      : 'EXCELLENT';
+
+  return {
+    score,
+    band,
+    label,
+    formulaNote: `Base ${baseByPavement} (${section.pavementType ?? 'BC'}) − ${repeatPenalty} (${section.recurringDefectsCount} repeat defects) − ${stagePenalty} (${section.currentStatus.replace(/_/g, ' ')})${verifiedBonus ? ` + ${verifiedBonus} (verified)` : ''} = ${score}/100`,
+  };
+}
+
+/**
  * Proposed initial RRI formula (configurable assumptions, not validated scientific measurement):
  * RRI = 0.30 Condition + 0.25 Durability + 0.20 Resolution Quality + 0.15 Service Response + 0.10 Inspection Coverage
  */
@@ -394,8 +456,8 @@ export const DEMO_ROAD_SECTIONS: RoadSection[] = [
     authority: 'DSCL Smart Roads & DCC Engineering',
     lengthMeters: 420,
     coordinate: [75.9144, 14.4552],
-    conditionScore: 54,
-    durabilityScore: 42,
+    conditionScore: 26,
+    durabilityScore: 34,
     resolutionQualityScore: 58,
     serviceResponseScore: 72,
     inspectionCoverageScore: 80,
@@ -539,8 +601,8 @@ export const DEMO_ROAD_SECTIONS: RoadSection[] = [
     authority: 'DCC Ward Engineering',
     lengthMeters: 460,
     coordinate: [75.9112, 14.4465],
-    conditionScore: 61,
-    durabilityScore: 64,
+    conditionScore: 37,
+    durabilityScore: 48,
     resolutionQualityScore: 66,
     serviceResponseScore: 74,
     inspectionCoverageScore: 72,

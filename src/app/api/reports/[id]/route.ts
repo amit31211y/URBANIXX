@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { verifyRepairProofApprovalToken } from '@/app/api/admin/ai-verify-resolution/route';
 import {
   appendAuditLog,
   canPerformOfficerReview,
@@ -31,10 +32,12 @@ export async function PATCH(
     }
 
     // SERVER-SIDE RBAC ENFORCEMENT:
-    // Privileged officer actions ('review', 'resolve_with_evidence') strictly require
+    // Privileged officer actions ('review', 'assign_department', 'resolve_with_evidence') strictly require
     // an HMAC-SHA256 verified HttpOnly cookie. Browser Inspect Element / forged role headers fail with 403!
     const isPrivilegedAction =
-      parsed.data.action === 'review' || parsed.data.action === 'resolve_with_evidence';
+      parsed.data.action === 'review' ||
+      parsed.data.action === 'assign_department' ||
+      parsed.data.action === 'resolve_with_evidence';
 
     let session = null;
     if (isPrivilegedAction) {
@@ -57,6 +60,35 @@ export async function PATCH(
           },
           { status: 403 }
         );
+      }
+
+      // STRICT ANTI-FRAUD RESOLUTION GATE:
+      // Cannot resolve any issue without a server-verified 6-Gate AI + On-Site GPS/EXIF After-Repair photo!
+      if (parsed.data.action === 'resolve_with_evidence') {
+        const verifiedProof = verifyRepairProofApprovalToken(
+          parsed.data.proofApprovalToken,
+          id,
+          parsed.data.afterPhotoDataUrl
+        );
+        if (!verifiedProof) {
+          await appendAuditLog({
+            actor: session!.email,
+            role: session!.role,
+            action: 'blocked_unverified_resolution',
+            targetId: id,
+            outcome: 'blocked_403',
+            details:
+              'Blocked resolution attempt without valid 6-Gate AI & on-site GPS/EXIF proof approval token (random/portal photos rejected).',
+          });
+          return NextResponse.json(
+            {
+              error:
+                '422 Verification Required: Issues can ONLY be resolved with an AI-verified, coordinate-matched on-site After-Repair photo (Live Field Camera or Verified DSLR EXIF/Witness).',
+              code: 'REPAIR_PROOF_REQUIRED',
+            },
+            { status: 422 }
+          );
+        }
       }
     }
 

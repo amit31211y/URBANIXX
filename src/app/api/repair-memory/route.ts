@@ -59,14 +59,11 @@ export async function POST(request: Request) {
     const entry = await recordRepairEntry(parsed.data);
     let updatedReport = null;
     if (parsed.data.linkedReportId && parsed.data.resolveLinkedReport !== false) {
+      // Repair memory logs advance the linked report to `in_progress`; final `resolved`
+      // closure strictly requires an AI + GPS verified on-site After photo via /admin.
       updatedReport = await patchReport(parsed.data.linkedReportId, {
-        action: 'resolve_with_evidence',
-        afterSummary: `[Repair Memory Logged · ${parsed.data.repairType.replace(/_/g, ' ')}] ${parsed.data.engineerNote}`,
-        verifiedBy: `${parsed.data.department} (Simulated Local Verification)`,
-        walkabilityDelta:
-          parsed.data.repairType === 'full_irc_rebuild'
-            ? 'Full IRC-103 compacted sub-base reconstruction completed (24m defect liability)'
-            : 'Field rehabilitation logged in Repair Memory spatial ledger',
+        action: 'review',
+        status: 'in_progress',
       });
     }
 

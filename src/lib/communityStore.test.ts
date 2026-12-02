@@ -55,5 +55,23 @@ describe('Community report validation schemas', () => {
         overrideReason: 'Hospital entrance safety priority',
       }).success
     ).toBe(true);
+
+    // Rejects resolve_with_evidence without an authentic data:image after photo
+    expect(
+      PatchReportSchema.safeParse({
+        action: 'resolve_with_evidence',
+        afterSummary: 'Repaired without proof photo',
+        verifiedBy: 'Officer',
+      }).success
+    ).toBe(false);
+
+    expect(
+      PatchReportSchema.safeParse({
+        action: 'resolve_with_evidence',
+        afterSummary: 'Restored storm-drain slab and verified flush kerb ramp on-site.',
+        verifiedBy: 'DCC Field Officer',
+        afterPhotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==',
+      }).success
+    ).toBe(true);
   });
 });

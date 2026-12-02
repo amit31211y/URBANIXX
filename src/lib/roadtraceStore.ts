@@ -50,12 +50,17 @@ export async function getRoadtraceState(): Promise<RoadtraceState> {
       if (!seed) return sec;
       return {
         ...sec,
+        workOrderId:
+          sec.workOrderId && !sec.workOrderId.startsWith('WO-DEMO-')
+            ? sec.workOrderId
+            : seed.workOrderId,
+        conditionScore:
+          sec.provenance === 'human_verified' ? sec.conditionScore : seed.conditionScore,
         beforePhotoUrl: seed.beforePhotoUrl ?? sec.beforePhotoUrl,
         afterPhotoUrl: seed.afterPhotoUrl ?? sec.afterPhotoUrl,
         pavementType: sec.pavementType !== undefined ? sec.pavementType : seed.pavementType,
-        dlpMonths: sec.dlpMonths !== undefined ? sec.dlpMonths : seed.dlpMonths,
-        dlpCompletionDate:
-          sec.dlpCompletionDate !== undefined ? sec.dlpCompletionDate : seed.dlpCompletionDate,
+        dlpMonths: seed.dlpMonths ?? sec.dlpMonths,
+        dlpCompletionDate: seed.dlpCompletionDate ?? sec.dlpCompletionDate,
         responsibleOfficerRole: sec.responsibleOfficerRole ?? seed.responsibleOfficerRole,
       };
     });

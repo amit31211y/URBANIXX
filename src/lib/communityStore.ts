@@ -116,7 +116,7 @@ export const PatchReportSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('resolve_with_evidence'),
     afterSummary: z.string().trim().min(8).max(400),
-    verifiedBy: z.string().trim().min(2).max(100).default('DCC Field Engineer (Demo)'),
+    verifiedBy: z.string().trim().min(2).max(100).default('DCC Field Engineer'),
     walkabilityDelta: z
       .string()
       .trim()
@@ -125,17 +125,16 @@ export const PatchReportSchema = z.discriminatedUnion('action', [
       .default('Restored >= 1.2m clear IRC-103 walkway & removed obstruction'),
     afterPhotoDataUrl: z
       .string()
+      .min(40, 'On-site After-Repair photo is strictly required before resolving')
       .max(2_500_000)
       .refine(
         (val) =>
           val.startsWith('data:image/jpeg;base64,') ||
           val.startsWith('data:image/png;base64,') ||
-          val.startsWith('data:image/webp;base64,') ||
-          val.startsWith('/real-media/'),
-        'Only valid image evidence allowed'
-      )
-      .nullable()
-      .optional(),
+          val.startsWith('data:image/webp;base64,'),
+        'Only real-time captured or verified DSLR JPEG/PNG/WebP proof images are allowed'
+      ),
+    proofApprovalToken: z.string().min(20).max(1600).optional(),
   }),
   z.object({
     action: z.literal('citizen_confirm_repair'),
@@ -516,7 +515,7 @@ export async function patchReportWithVoter(
       afterSummary: payload.afterSummary,
       verifiedBy: payload.verifiedBy,
       walkabilityDelta: payload.walkabilityDelta,
-      afterPhotoDataUrl: payload.afterPhotoDataUrl ?? '/real-media/footpath-after-clean.jpg',
+      afterPhotoDataUrl: payload.afterPhotoDataUrl,
       isDemo: target.isDemo,
     };
     if (!target.isDemo) target.statusLabel = 'VERIFIED';

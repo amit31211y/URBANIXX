@@ -15,6 +15,14 @@ import {
   verifyPartnerApiKey,
 } from './adminApiKeys';
 import { clearAtomicStoreCache, readJsonAtomic, updateJsonAtomic } from './atomicStore';
+import { parseJpegExifFromBuffer } from './exifParser';
+import { PUBLIC_DAVANGERE_CONTRACTORS } from '@/domain/davangereContractorsRegistry';
+import type { FiveGateImageSignals } from '@/domain/fiveGateAiVerifier';
+import { runSixGateRepairProofVerification } from '@/domain/repairProofAi';
+import {
+  computeTruthfulConditionScore,
+  DEMO_ROAD_SECTIONS,
+} from '@/domain/roadtraceEngine';
 
 describe('URBANIX Admin Security, 3-Role RBAC & Multi-User Atomic Concurrency', () => {
   it('authenticates all 3 municipal portals (Super Admin, DCC Officer, Transit Admin) with HMAC-SHA256', () => {
@@ -105,5 +113,136 @@ describe('URBANIX Admin Security, 3-Role RBAC & Multi-User Atomic Concurrency', 
     expect(new Set(persisted.entries).size).toBe(30);
 
     await fs.unlink(tmpFile).catch(() => {});
+  });
+
+  it('enforces 6-Gate On-Site Repair Proof AI (blocks portal uploads, wrong GPS, selfies & duplicate Before photos; approves Live Camera & DSLR Witness)', () => {
+    const cleanRoadSignals: FiveGateImageSignals = {
+      width: 1280,
+      height: 720,
+      sharpnessScore: 54,
+      meanBrightness: 132,
+      pixelVariance: 42,
+      asphaltToneRatio: 0.62,
+      skinToneRatio: 0.02,
+      syntheticColorRatio: 0.04,
+      darkPocketRatio: 0.03,
+      dHash: '0123456789abcdef',
+      captureSource: 'live_camera',
+      privacyBlurApplied: true,
+    };
+
+    const defectCoord: [number, number] = [75.9212, 14.4633];
+
+    // 1. Direct unverified portal upload MUST be blocked
+    const blockedPortal = runSixGateRepairProofVerification({
+      reportId: 'rep-test-1',
+      reportTitle: 'Pothole near Jayadeva Circle',
+      reportCoordinate: defectCoord,
+      reportCreatedAtIso: '2026-11-20T08:00:00Z',
+      captureMode: 'unverified_portal_upload',
+      proofCoordinate: defectCoord,
+      proofCapturedAtIso: '2026-12-01T10:00:00Z',
+      hasValidSiteWitness: false,
+      afterSignals: { ...cleanRoadSignals, captureSource: 'gallery_upload' },
+    });
+    expect(blockedPortal.approved).toBe(false);
+
+    // 2. Live camera taken ~450m away from exact defect coordinates MUST be blocked
+    const blockedFarGps = runSixGateRepairProofVerification({
+      reportId: 'rep-test-2',
+      reportTitle: 'Pothole near Jayadeva Circle',
+      reportCoordinate: defectCoord,
+      reportCreatedAtIso: '2026-11-20T08:00:00Z',
+      captureMode: 'live_field_camera',
+      proofCoordinate: [75.9255, 14.4633],
+      proofCapturedAtIso: '2026-12-01T10:00:00Z',
+      hasValidSiteWitness: false,
+      afterSignals: cleanRoadSignals,
+    });
+    expect(blockedFarGps.approved).toBe(false);
+    expect((blockedFarGps.distanceFromDefectM ?? 0) > 75).toBe(true);
+
+    // 3. Re-uploading the exact same Before photo (dHash identical) MUST be blocked
+    const blockedSamePhoto = runSixGateRepairProofVerification({
+      reportId: 'rep-test-3',
+      reportTitle: 'Pothole near Jayadeva Circle',
+      reportCoordinate: defectCoord,
+      reportCreatedAtIso: '2026-11-20T08:00:00Z',
+      captureMode: 'live_field_camera',
+      proofCoordinate: [75.92122, 14.46331],
+      proofCapturedAtIso: '2026-12-01T10:00:00Z',
+      hasValidSiteWitness: false,
+      afterSignals: cleanRoadSignals,
+      beforePhotoDHash: cleanRoadSignals.dHash,
+    });
+    expect(blockedSamePhoto.approved).toBe(false);
+
+    // 4. Selfie / indoor skin-tone photo MUST be blocked
+    const blockedSelfie = runSixGateRepairProofVerification({
+      reportId: 'rep-test-4',
+      reportTitle: 'Pothole near Jayadeva Circle',
+      reportCoordinate: defectCoord,
+      reportCreatedAtIso: '2026-11-20T08:00:00Z',
+      captureMode: 'live_field_camera',
+      proofCoordinate: [75.92121, 14.46331],
+      proofCapturedAtIso: '2026-12-01T10:00:00Z',
+      hasValidSiteWitness: false,
+      afterSignals: { ...cleanRoadSignals, skinToneRatio: 0.48, asphaltToneRatio: 0.08 },
+    });
+    expect(blockedSelfie.approved).toBe(false);
+
+    // 5. Genuine On-Site Live Camera (<= 75m) MUST pass
+    const approvedLive = runSixGateRepairProofVerification({
+      reportId: 'rep-test-5',
+      reportTitle: 'Pothole near Jayadeva Circle',
+      reportCoordinate: defectCoord,
+      reportCreatedAtIso: '2026-11-20T08:00:00Z',
+      captureMode: 'live_field_camera',
+      proofCoordinate: [75.92125, 14.46332],
+      proofCapturedAtIso: '2026-12-01T10:00:00Z',
+      hasValidSiteWitness: false,
+      afterSignals: cleanRoadSignals,
+      beforePhotoDHash: 'fedcba9876543210',
+    });
+    expect(approvedLive.approved).toBe(true);
+
+    // 6. External DSLR without built-in GPS + Valid 15-min On-Site GPS Witness MUST pass
+    const approvedDslrWitness = runSixGateRepairProofVerification({
+      reportId: 'rep-test-6',
+      reportTitle: 'Pothole near Jayadeva Circle',
+      reportCoordinate: defectCoord,
+      reportCreatedAtIso: '2026-11-20T08:00:00Z',
+      captureMode: 'dslr_onsite_witness',
+      proofCoordinate: null,
+      proofCapturedAtIso: '2026-12-01T10:05:00Z',
+      hasValidSiteWitness: true,
+      siteWitnessDistanceM: 18,
+      exifHasHeader: true,
+      exifCameraModel: 'Canon EOS 1500D',
+      afterSignals: { ...cleanRoadSignals, captureSource: 'gallery_upload' },
+      beforePhotoDHash: 'fedcba9876543210',
+    });
+    expect(approvedDslrWitness.approved).toBe(true);
+  });
+
+  it('safely handles non-JPEG buffers in EXIF parser and validates truthful Road Condition Scores + official Contractor Phones', () => {
+    const empty = parseJpegExifFromBuffer(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer);
+    expect(empty.hasExif).toBe(false);
+    expect(empty.gpsCoordinate).toBeNull();
+
+    const worstSection = DEMO_ROAD_SECTIONS.find((s) => s.id === 'RS-DVG-001')!;
+    const bestSection = DEMO_ROAD_SECTIONS.find((s) => s.id === 'RS-DVG-006')!;
+    const worstCond = computeTruthfulConditionScore(worstSection);
+    const bestCond = computeTruthfulConditionScore(bestSection);
+
+    expect(worstCond.score).toBeLessThan(35);
+    expect(worstCond.band).toBe('critical');
+    expect(bestCond.score).toBeGreaterThanOrEqual(85);
+    expect(worstCond.score).toBeLessThan(bestCond.score);
+
+    for (const c of PUBLIC_DAVANGERE_CONTRACTORS) {
+      expect(c.adminContactPhone.trim().length).toBeGreaterThanOrEqual(8);
+      expect(c.authorityLogoUrl.startsWith('/real-media/logos/')).toBe(true);
+    }
   });
 });

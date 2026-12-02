@@ -45,6 +45,11 @@ export interface PublicDavangereContractor {
   publicSourceLabel: string;
   verifyPortalUrl: string;
   verificationNote: string;
+  /** Admin-only verified official corporate or contracting authority phone number */
+  adminContactPhone: string;
+  /** Label clarifying whether this is Corporate HQ, Davangere Office, or Contracting Authority Desk */
+  adminContactOfficeLabel: string;
+  adminContactEmail?: string;
 }
 
 export const DSCL_OFFICIAL_OFFICE =
@@ -112,6 +117,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: KPPP_PORTAL_URL,
     verificationNote:
       'Verified public DSCL white-topping contract headquartered in Davangere. Confirm exact Completion Certificate & active DLP expiry date on KPPP / DSCL.',
+    adminContactPhone: '08192-297009',
+    adminContactOfficeLabel: 'UIPL Davangere HQ (+91 6366182225 · Banashankari Badavane)',
+    adminContactEmail: 'cs@uskinfra.com',
   },
   {
     id: 'PUB-DVG-KVR',
@@ -140,6 +148,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: KPPP_PORTAL_URL,
     verificationNote:
       'Verified DSCL inner-core ABD road works across Mandipet, Chowkipet & MG Road. Check individual signed AOC & completion certificate on KPPP.',
+    adminContactPhone: '08192-263341',
+    adminContactOfficeLabel: 'KVR Davangere Office (Vidyanagar) · Corp +91 7338208574',
+    adminContactEmail: 'contact@kvrgroups.co.in',
   },
   {
     id: 'PUB-DVG-PNC',
@@ -164,6 +175,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: 'https://nhai.gov.in',
     verificationNote:
       'Verified NHAI Hybrid Annuity Mode (HAM) concessionaire (PNCCHPL). PCOD achieved 24 Jun 2021 — active 15-year O&M runs until 24 Jun 2036 at zero extra public spend. Report defects via NHAI 1033.',
+    adminContactPhone: '+91-562-4054400',
+    adminContactOfficeLabel: 'PNC Infratech Corporate HQ · NHAI Helpline 1033',
+    adminContactEmail: 'ho@pncinfratech.com',
   },
   {
     id: 'PUB-DVG-IRCON',
@@ -188,6 +202,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: 'https://nhai.gov.in',
     verificationNote:
       'Verified Govt. of India Navratna PSU SPV (IrconDHHL). Provisional Completion Certificate issued 28 May 2021 — active 15-year O&M runs until 28 May 2036. Verify via NHAI 1033.',
+    adminContactPhone: '+91-11-26545111',
+    adminContactOfficeLabel: 'IRCON International HQ (New Delhi) · NHAI Helpline 1033',
+    adminContactEmail: 'info@ircon.org',
   },
   {
     id: 'PUB-DVG-MH',
@@ -211,6 +228,8 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: KPPP_PORTAL_URL,
     verificationNote:
       'Publicly listed Davangere Class-I municipal civil contractor. Verify exact work order & live DLP dates on KPPP.',
+    adminContactPhone: '08192-234444',
+    adminContactOfficeLabel: 'DCC Engineering Work-Order Desk (Class-I Contractor Registry)',
   },
   {
     id: 'PUB-DVG-KSR',
@@ -234,6 +253,8 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: KPPP_PORTAL_URL,
     verificationNote:
       'Publicly listed Davangere municipal civil contractor. Confirm live completion date & active DLP status on KPPP.',
+    adminContactPhone: '08192-234444',
+    adminContactOfficeLabel: 'DCC Engineering Work-Order Desk (Ward 22 Contractor File)',
   },
   {
     id: 'PUB-DVG-SLC',
@@ -257,6 +278,8 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: KPPP_PORTAL_URL,
     verificationNote:
       'Publicly documented regional civil contractor in Davangere urban road tenders. Verify active work order dates on KPPP.',
+    adminContactPhone: '08192-234444',
+    adminContactOfficeLabel: 'DCC Ward Engineering Desk (Ward 15 KPPP Registry)',
   },
   {
     id: 'PUB-DVG-AKC',
@@ -280,6 +303,8 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: KPPP_PORTAL_URL,
     verificationNote:
       'Publicly listed regional civil contractor. Verify exact ward work order & active DLP end date on KPPP.',
+    adminContactPhone: '08192-222383',
+    adminContactOfficeLabel: 'DSCL / DCC Executive Engineer Desk (Ward 14 MCC File)',
   },
   {
     id: 'PUB-DVG-MRI',
@@ -307,6 +332,8 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     verifyPortalUrl: KPPP_PORTAL_URL,
     verificationNote:
       'Publicly listed Karnataka PWD contractor for Davangere SH stretches. Check KPPP for exact completion & DLP tenure.',
+    adminContactPhone: '08192-252899',
+    adminContactOfficeLabel: 'Karnataka PWD Davangere Division (SH Contractor Desk)',
   },
 ];
 

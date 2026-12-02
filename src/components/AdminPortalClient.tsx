@@ -8,28 +8,32 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  BrainCircuit,
   Building2,
   Camera,
   CheckCircle2,
   ClipboardCheck,
   Clock,
   Copy,
-  KeyRound,
+  Download,
   LogOut,
   MapPin,
   Moon,
+  Phone,
   Plus,
   RefreshCw,
   ScrollText,
   Send,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Sun,
   Trash2,
   Wrench,
   X,
   ZoomIn,
 } from 'lucide-react';
+import type { AdminAiRecommendation } from '@/app/api/admin/ai-briefing/route';
 import type { AdminSession, AuditLogEntry } from '@/lib/adminAuth';
 import type { KeyOrigin, ProviderProbeStatus } from '@/lib/adminApiKeys';
 import {
@@ -39,11 +43,13 @@ import {
 import { calculatePriorityScore } from '@/domain/priorityScore';
 import {
   computeRoadReliabilityIndex,
+  computeTruthfulConditionScore,
   type RepairLifecycleStage,
   type RoadSection,
 } from '@/domain/roadtraceEngine';
 import type { CivicReport } from '@/domain/types';
 import { useTheme } from '@/i18n/ThemeContext';
+import { AdminRepairProofModal } from './AdminRepairProofModal';
 import { UrbanixLogo } from './UrbanixLogo';
 
 interface AdminPortalClientProps {
@@ -85,6 +91,108 @@ interface PartnerKeyItem {
 
 type AdminTab = 'citizen_queue' | 'roadtrace' | 'api_keys' | 'audit';
 type ReportFilter = 'all' | 'open' | 'critical' | 'transit' | 'resolved';
+type AuditFilter = 'all' | 'allowed' | 'blocked';
+
+interface AdminAiBriefingData {
+  engineUsed: string;
+  generatedAtIso: string;
+  executiveBrief: string;
+  recommendations: AdminAiRecommendation[];
+}
+
+function getPhotoSourceLabel(url: string | null | undefined, isAfter = false): string {
+  if (!url) return 'No Photo Logged';
+  if (url.startsWith('data:image/')) {
+    return isAfter ? 'Verified On-Site After Proof' : 'Citizen Live Camera Photo';
+  }
+  if (url.includes('/dscl-')) return 'DSCL Official Smart City Portal';
+  if (url.includes('/wm-') || url.includes('/feed-') || url.includes('/footpath-')) {
+    return 'Wikimedia Commons CC Archive';
+  }
+  return isAfter ? 'Verified Field Archive' : 'Field Evidence Archive';
+}
+
+function formatIstTimestamp(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso.slice(0, 19).replace('T', ' ');
+  return dt.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+}
+
+function mapAuditActionMeta(action: string, outcome: string): {
+  title: string;
+  category: string;
+  catCls: string;
+} {
+  const a = action.toLowerCase();
+  if (outcome !== 'allowed' || a.includes('denied') || a.includes('blocked') || a.includes('rejected')) {
+    return {
+      title: a.includes('proof') || a.includes('resolve')
+        ? 'Unverified Repair Proof Blocked by AI Gate'
+        : a.includes('login')
+        ? 'Failed Admin Sign-In Attempt Blocked'
+        : `Security / RBAC Guard Blocked (${action.replace(/_/g, ' ')})`,
+      category: 'SECURITY BLOCK',
+      catCls: 'bg-rose-500/15 text-rose-500 border-rose-500/35',
+    };
+  }
+  if (a.includes('resolve') || a.includes('proof') || a.includes('witness')) {
+    return {
+      title: a.includes('witness')
+        ? 'On-Site GPS Witness Check-In Token Issued'
+        : 'Citizen Issue Resolved with AI + GPS Proof',
+      category: 'AI PROOF',
+      catCls: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/35',
+    };
+  }
+  if (a.includes('assign') || a.includes('review') || a.includes('report')) {
+    return {
+      title: a.includes('assign')
+        ? 'Municipal Crew & SLA Dispatched'
+        : 'Citizen Issue Status Reviewed by Officer',
+      category: 'TRIAGE',
+      catCls: 'bg-sky-500/15 text-sky-500 border-sky-500/35',
+    };
+  }
+  if (a.includes('roadtrace') || a.includes('finding')) {
+    return {
+      title: 'ROADTRACE Corridor Official Finding Logged',
+      category: 'ROAD WORKS',
+      catCls: 'bg-amber-500/15 text-amber-500 border-amber-500/35',
+    };
+  }
+  if (a.includes('key') || a.includes('provider') || a.includes('probe')) {
+    return {
+      title: a.includes('create')
+        ? 'Scoped Authority API Key Issued'
+        : a.includes('revoke')
+        ? 'Authority API Key Revoked'
+        : 'Municipal API Keys Probed & Updated',
+      category: 'API VAULT',
+      catCls: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/35',
+    };
+  }
+  if (a.includes('login') || a.includes('logout')) {
+    return {
+      title: a.includes('logout') ? 'Admin Portal Session Signed Out' : 'Admin Portal Sign-In Verified',
+      category: 'AUTH',
+      catCls: 'bg-teal-500/15 text-teal-500 border-teal-500/35',
+    };
+  }
+  return {
+    title: action.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()),
+    category: 'SYSTEM',
+    catCls: 'bg-slate-500/15 text-slate-400 border-slate-500/35',
+  };
+}
 
 function getConditionMeta(score: number): {
   label: string;
@@ -189,15 +297,18 @@ export function AdminPortalClient({
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
-  // Filters & Lightbox
+  // Filters, Proof Modal, AI Command & Lightbox
   const [reportFilter, setReportFilter] = useState<ReportFilter>('all');
   const [reportSearch, setReportSearch] = useState('');
+  const [auditFilter, setAuditFilter] = useState<AuditFilter>('all');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [proofModalReport, setProofModalReport] = useState<CivicReport | null>(null);
+  const [aiBriefing, setAiBriefing] = useState<AdminAiBriefingData | null>(null);
+  const [aiScanning, setAiScanning] = useState(false);
   const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; caption: string } | null>(null);
 
   // Per-report triage drafts
   const [deptDrafts, setDeptDrafts] = useState<Record<string, string>>({});
-  const [resolveNotes, setResolveNotes] = useState<Record<string, string>>({});
-  const [resolvePhotos, setResolvePhotos] = useState<Record<string, string>>({});
   const [busyReportId, setBusyReportId] = useState<string | null>(null);
 
   // Per-corridor ROADTRACE drafts
@@ -292,14 +403,34 @@ export function AdminPortalClient({
     }
   }, [router]);
 
+  const runAiOperationsBriefing = useCallback(async (silent = false) => {
+    setAiScanning(true);
+    try {
+      const res = await fetch('/api/admin/ai-briefing', {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as AdminAiBriefingData;
+        setAiBriefing(data);
+        if (!silent) showToast(`AI Operations Scan updated (${data.engineUsed}).`, 'ok');
+      }
+    } catch {
+      if (!silent) showToast('Could not refresh AI Operations scan.', 'err');
+    } finally {
+      setAiScanning(false);
+    }
+  }, [showToast]);
+
   // Initial load + automatic 10-second live sync across all 3 admin portals!
   useEffect(() => {
     loadDashboardData(false);
+    runAiOperationsBriefing(true);
     const id = window.setInterval(() => {
       if (!document.hidden) loadDashboardData(true);
     }, 10_000);
     return () => window.clearInterval(id);
-  }, [loadDashboardData]);
+  }, [loadDashboardData, runAiOperationsBriefing]);
 
   const handleLogout = async () => {
     await fetch('/api/admin/logout', { method: 'POST' });
@@ -311,12 +442,6 @@ export function AdminPortalClient({
     payload:
       | { action: 'review'; status: 'verified' | 'in_progress' | 'rejected' }
       | { action: 'assign_department'; assignedDepartment: string; slaHours: number }
-      | {
-          action: 'resolve_with_evidence';
-          afterSummary: string;
-          verifiedBy: string;
-          afterPhotoDataUrl?: string | null;
-        }
   ) => {
     setBusyReportId(reportId);
     try {
@@ -328,12 +453,6 @@ export function AdminPortalClient({
       const data = (await res.json()) as { report?: CivicReport; error?: string };
       if (res.ok && data.report) {
         setReports((prev) => prev.map((r) => (r.id === reportId ? data.report! : r)));
-        setResolveNotes((prev) => ({ ...prev, [reportId]: '' }));
-        setResolvePhotos((prev) => {
-          const copy = { ...prev };
-          delete copy[reportId];
-          return copy;
-        });
         showToast(`Updated ${reportId} (${payload.action.replace(/_/g, ' ')}).`, 'ok');
         await loadDashboardData(true);
       } else {
@@ -488,25 +607,40 @@ export function AdminPortalClient({
 
   const roleMeta = getRoleBadgeMeta(session.role);
 
+  const isTransitOrRoadSafety = useCallback((r: CivicReport) => {
+    return (
+      r.category === 'bus_stop_damage' ||
+      r.category === 'missing_crossing' ||
+      r.category === 'obstruction' ||
+      r.title.toLowerCase().includes('bus') ||
+      r.corridor.toLowerCase().includes('ksrtc') ||
+      r.corridor.toLowerCase().includes('pb road')
+    );
+  }, []);
+
   const metrics = useMemo(() => {
     const open = reports.filter((r) => r.status !== 'resolved' && r.status !== 'rejected');
     const critical = open.filter(
-      (r) => (r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore) >= 75
+      (r) => (r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore) >= 80
     );
+    const transit = reports.filter((r) => isTransitOrRoadSafety(r));
     const resolved = reports.filter((r) => r.status === 'resolved');
     const activeDlpCorridors = rtSections.filter((sec) => {
       const dlp = computeContractTenureProtection({ section: sec, contractor: null });
       return dlp.isUnderActiveContract;
     });
     const activeKeys = partnerKeys.filter((k) => k.active).length;
+    const blockedLogs = logs.filter((l) => l.outcome !== 'allowed').length;
     return {
       openCount: open.length,
       criticalCount: critical.length,
+      transitCount: transit.length,
       resolvedCount: resolved.length,
       activeDlpCount: activeDlpCorridors.length,
       activeKeys,
+      blockedLogs,
     };
-  }, [partnerKeys, reports, rtSections]);
+  }, [isTransitOrRoadSafety, logs, partnerKeys, reports, rtSections]);
 
   const filteredReports = useMemo(() => {
     const q = reportSearch.trim().toLowerCase();
@@ -517,19 +651,11 @@ export function AdminPortalClient({
       }
       if (
         reportFilter === 'critical' &&
-        (score < 75 || r.status === 'resolved' || r.status === 'rejected')
+        (score < 80 || r.status === 'resolved' || r.status === 'rejected')
       ) {
         return false;
       }
-      if (
-        reportFilter === 'transit' &&
-        r.category !== 'bus_stop_damage' &&
-        r.category !== 'missing_crossing' &&
-        r.category !== 'obstruction' &&
-        !r.title.toLowerCase().includes('bus') &&
-        !r.corridor.toLowerCase().includes('ksrtc') &&
-        !r.corridor.toLowerCase().includes('pb road')
-      ) {
+      if (reportFilter === 'transit' && !isTransitOrRoadSafety(r)) {
         return false;
       }
       if (reportFilter === 'resolved' && r.status !== 'resolved') {
@@ -544,7 +670,53 @@ export function AdminPortalClient({
         r.id.toLowerCase().includes(q)
       );
     });
-  }, [reportFilter, reportSearch, reports]);
+  }, [isTransitOrRoadSafety, reportFilter, reportSearch, reports]);
+
+  const filteredLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    return logs.filter((entry) => {
+      if (auditFilter === 'allowed' && entry.outcome !== 'allowed') return false;
+      if (auditFilter === 'blocked' && entry.outcome === 'allowed') return false;
+      if (!q) return true;
+      const meta = mapAuditActionMeta(entry.action, entry.outcome);
+      return (
+        entry.id.toLowerCase().includes(q) ||
+        entry.action.toLowerCase().includes(q) ||
+        entry.actor.toLowerCase().includes(q) ||
+        entry.details.toLowerCase().includes(q) ||
+        meta.title.toLowerCase().includes(q) ||
+        meta.category.toLowerCase().includes(q)
+      );
+    });
+  }, [auditFilter, auditSearch, logs]);
+
+  const handleExportAuditCsv = () => {
+    const header = ['Audit ID', 'Timestamp (IST)', 'Category', 'Event', 'Outcome', 'Actor', 'Role', 'Details'];
+    const rows = filteredLogs.map((entry) => {
+      const meta = mapAuditActionMeta(entry.action, entry.outcome);
+      return [
+        entry.id,
+        formatIstTimestamp(entry.timestamp),
+        meta.category,
+        meta.title,
+        entry.outcome.toUpperCase(),
+        entry.actor,
+        entry.role,
+        entry.details.replace(/"/g, '""'),
+      ]
+        .map((v) => `"${v}"`)
+        .join(',');
+    });
+    const csv = [header.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `urbanix-iccc-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${filteredLogs.length} audit events to CSV.`, 'ok');
+  };
 
   const pageBg = isDark ? 'bg-[#090f14] text-[#eef3f5]' : 'bg-[#f4f7f8] text-[#1f3038]';
   const cardCls = isDark
@@ -566,27 +738,29 @@ export function AdminPortalClient({
           isDark ? 'border-white/10 bg-[#090f14]/92' : 'border-[#1f3038]/12 bg-white/92'
         }`}
       >
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-4">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
             <Link
               href="/"
-              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold ${cardCls}`}
+              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${cardCls}`}
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Citizen Portal</span>
+              <span className="hidden lg:inline">Citizen Portal</span>
             </Link>
-            <div className="flex shrink-0 items-center gap-2">
-              <UrbanixLogo size={28} />
+            <div className="flex shrink-0 items-center gap-1.5">
+              <UrbanixLogo size={26} />
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="whitespace-nowrap text-sm font-extrabold">URBANIX ICCC</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="whitespace-nowrap text-xs font-extrabold sm:text-sm">
+                    URBANIX <span className="hidden xl:inline">ICCC</span>
+                  </span>
                   <span
-                    className={`hidden whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-extrabold tracking-wide xl:inline-flex ${roleMeta.accent}`}
+                    className={`hidden whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-extrabold tracking-wide 2xl:inline-flex ${roleMeta.accent}`}
                   >
                     {roleMeta.label}
                   </span>
                 </div>
-                <div className={`hidden truncate text-[10.5px] xl:block ${mutedCls}`}>
+                <div className={`hidden truncate text-[10.5px] 2xl:block ${mutedCls}`}>
                   {session.displayName} · {session.department}
                 </div>
               </div>
@@ -594,7 +768,7 @@ export function AdminPortalClient({
           </div>
 
           <nav
-            className={`flex shrink-0 items-center gap-1 rounded-xl border p-1 text-xs font-bold ${
+            className={`flex shrink-0 items-center gap-0.5 rounded-xl border p-1 text-[11px] font-bold sm:gap-1 sm:text-xs ${
               isDark ? 'border-white/10 bg-white/[0.04]' : 'border-[#1f3038]/10 bg-[#eef2f4]'
             }`}
           >
@@ -602,12 +776,28 @@ export function AdminPortalClient({
               [
                 {
                   id: 'citizen_queue',
-                  label: `Citizen Issues (${metrics.openCount})`,
+                  label: `Issues (${metrics.openCount})`,
+                  fullLabel: `Citizen Issues (${metrics.openCount})`,
                   icon: ClipboardCheck,
                 },
-                { id: 'roadtrace', label: `Road Works (${rtSections.length})`, icon: Building2 },
-                { id: 'api_keys', label: 'API Keys Vault', icon: KeyRound },
-                { id: 'audit', label: 'Audit Log', icon: ScrollText },
+                {
+                  id: 'roadtrace',
+                  label: `Roads (${rtSections.length})`,
+                  fullLabel: `Road Works (${rtSections.length})`,
+                  icon: Building2,
+                },
+                {
+                  id: 'api_keys',
+                  label: 'AI & Keys',
+                  fullLabel: 'AI Command & Keys',
+                  icon: Sparkles,
+                },
+                {
+                  id: 'audit',
+                  label: `Audit (${logs.length})`,
+                  fullLabel: `Audit Log (${logs.length})`,
+                  icon: ScrollText,
+                },
               ] as const
             ).map((t) => {
               const Icon = t.icon;
@@ -616,7 +806,7 @@ export function AdminPortalClient({
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 transition lg:px-2.5 ${
                     activeTab === t.id
                       ? 'bg-[#0d7480] text-white dark:bg-[#14b8a6] dark:text-[#071314]'
                       : isDark
@@ -625,7 +815,8 @@ export function AdminPortalClient({
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden sm:inline">{t.label}</span>
+                  <span className="hidden sm:inline lg:hidden">{t.label}</span>
+                  <span className="hidden lg:inline">{t.fullLabel}</span>
                 </button>
               );
             })}
@@ -637,10 +828,10 @@ export function AdminPortalClient({
               onClick={() => loadDashboardData(false)}
               disabled={syncing}
               title={`Last synced: ${lastSyncedAt}`}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold ${cardCls}`}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold ${cardCls}`}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span className="hidden xl:inline">Sync ({lastSyncedAt})</span>
+              <span className="hidden 2xl:inline">Sync ({lastSyncedAt})</span>
             </button>
             <button
               type="button"
@@ -657,10 +848,10 @@ export function AdminPortalClient({
             <button
               type="button"
               onClick={handleLogout}
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold hover:border-rose-500 hover:text-rose-500 ${cardCls}`}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold hover:border-rose-500 hover:text-rose-500 ${cardCls}`}
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Sign out</span>
+              <span className="hidden lg:inline">Sign out</span>
             </button>
           </div>
         </div>
@@ -701,24 +892,24 @@ export function AdminPortalClient({
                 <div className="hud-mono text-lg font-extrabold text-amber-300">
                   {metrics.openCount}
                 </div>
-                <div className="text-[10px] text-rose-300">{metrics.criticalCount} Critical</div>
+                <div className="text-[10px] text-rose-300">{metrics.criticalCount} Critical ≥80</div>
               </div>
               <div className="rounded-xl border border-white/15 bg-black/45 px-3 py-2 backdrop-blur-xs">
-                <div className="text-[10px] font-bold uppercase text-slate-400">DLP Shielded</div>
+                <div className="text-[10px] font-bold uppercase text-slate-400">Active Warranty</div>
                 <div className="hud-mono text-lg font-extrabold text-emerald-300">
                   {metrics.activeDlpCount}/{rtSections.length}
                 </div>
-                <div className="text-[10px] text-emerald-200">₹0 Extra Spend</div>
+                <div className="text-[10px] text-emerald-200">Under DLP Contract</div>
               </div>
               <div className="rounded-xl border border-white/15 bg-black/45 px-3 py-2 backdrop-blur-xs">
                 <div className="text-[10px] font-bold uppercase text-slate-400">Resolved</div>
                 <div className="hud-mono text-lg font-extrabold text-sky-300">
                   {metrics.resolvedCount}
                 </div>
-                <div className="text-[10px] text-slate-300">With Proof</div>
+                <div className="text-[10px] text-slate-300">AI + GPS Proof</div>
               </div>
               <div className="rounded-xl border border-white/15 bg-black/45 px-3 py-2 backdrop-blur-xs">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Active Keys</div>
+                <div className="text-[10px] font-bold uppercase text-slate-400">AI &amp; Keys</div>
                 <div className="hud-mono text-lg font-extrabold text-teal-300">
                   {metrics.activeKeys}
                 </div>
@@ -749,39 +940,132 @@ export function AdminPortalClient({
            =================================================================== */}
         {activeTab === 'citizen_queue' && (
           <section className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: 'all', label: `All Reports (${reports.length})` },
-                    { id: 'open', label: `Active Queue (${metrics.openCount})` },
-                    { id: 'critical', label: `Critical ≥75 (${metrics.criticalCount})` },
-                    { id: 'transit', label: 'Transit & Road Safety' },
-                    { id: 'resolved', label: `Resolved (${metrics.resolvedCount})` },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setReportFilter(f.id)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                      reportFilter === f.id
-                        ? 'border-[#0d7480] bg-[#0d7480] text-white'
-                        : cardCls
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
+            {/* LIVE AI OPERATIONS TRIAGE COPILOT STRIP (ACTIVE ACROSS ADMIN PORTAL) */}
+            <div
+              className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 md:flex-row md:items-center ${
+                isDark
+                  ? 'border-teal-500/30 bg-gradient-to-r from-[#0d1f26] via-[#0e1a24] to-[#0b131b]'
+                  : 'border-[#0d7480]/25 bg-gradient-to-r from-[#ecfaf8] via-white to-[#f1f6fb]'
+              }`}
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#0d7480] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                    <BrainCircuit className="h-3 w-3" />
+                    URBANIX AI COPILOT
+                  </span>
+                  <span className={`text-[11px] font-bold ${mutedCls}`}>
+                    {aiBriefing?.engineUsed ?? '6-Gate Vision + DSLR EXIF + IRC:82 Triage Engine'}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed font-medium">
+                  {aiBriefing?.executiveBrief ??
+                    'Running live municipal AI triage across open citizen issues, road distress telemetry, and active DLP warranty obligations...'}
+                </p>
               </div>
-              <input
-                type="search"
-                value={reportSearch}
-                onChange={(e) => setReportSearch(e.target.value)}
-                placeholder="Search ward, issue ID, corridor, defect..."
-                className={`h-9 w-full max-w-xs rounded-lg border px-3 text-xs ${inputCls}`}
-              />
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => runAiOperationsBriefing(false)}
+                  disabled={aiScanning}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${cardCls}`}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${aiScanning ? 'animate-spin' : ''}`} />
+                  {aiScanning ? 'Scanning...' : 'Re-Scan AI'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('api_keys')}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0d7480] px-3 text-xs font-bold text-white hover:opacity-90"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  AI Command Center
+                </button>
+              </div>
             </div>
+
+            {/* RESPONSIVE FILTER PILLS + SEARCH BAR (ZERO OVERFLOW / CLIPPING) */}
+            <div className={`space-y-2.5 rounded-2xl border p-3.5 ${cardCls}`}>
+              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: `All Reports (${reports.length})` },
+                      { id: 'open', label: `Active Queue (${metrics.openCount})` },
+                      { id: 'critical', label: `Critical ≥80 (${metrics.criticalCount})` },
+                      { id: 'transit', label: `Transit & Road Safety (${metrics.transitCount})` },
+                      { id: 'resolved', label: `Resolved (${metrics.resolvedCount})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setReportFilter(f.id)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                        reportFilter === f.id
+                          ? 'border-[#0d7480] bg-[#0d7480] text-white shadow-xs'
+                          : subCardCls
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="search"
+                  value={reportSearch}
+                  onChange={(e) => setReportSearch(e.target.value)}
+                  placeholder="Search ward, issue ID, corridor..."
+                  className={`h-9 w-full rounded-lg border px-3 text-xs lg:w-64 ${inputCls}`}
+                />
+              </div>
+
+              <div className={`flex flex-wrap items-center justify-between gap-2 text-[11px] ${mutedCls}`}>
+                <span>
+                  Showing <strong className="text-current">{filteredReports.length}</strong> of{' '}
+                  <strong>{reports.length}</strong> civic reports · Filter:{' '}
+                  <strong className="uppercase text-[#0d7480] dark:text-[#14b8a6]">
+                    {reportFilter === 'critical'
+                      ? 'Critical Priority ≥ 80/100'
+                      : reportFilter === 'open'
+                      ? 'All Unresolved Open Queue'
+                      : reportFilter === 'transit'
+                      ? 'Transit Stops & Road Safety'
+                      : reportFilter === 'resolved'
+                      ? 'Verified Resolved With Proof'
+                      : 'All Municipal Reports'}
+                  </strong>
+                </span>
+                {(reportFilter !== 'all' || reportSearch.trim().length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportFilter('all');
+                      setReportSearch('');
+                    }}
+                    className="font-bold text-[#0d7480] underline hover:opacity-80 dark:text-[#14b8a6]"
+                  >
+                    Reset filter
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredReports.length === 0 && (
+              <div className={`rounded-2xl border p-8 text-center text-xs ${cardCls}`}>
+                <p className="font-bold">No citizen issues match the current filter or search term.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportFilter('all');
+                    setReportSearch('');
+                  }}
+                  className="mt-3 rounded-lg bg-[#0d7480] px-4 py-1.5 text-xs font-bold text-white"
+                >
+                  Show All Reports
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {filteredReports.map((r) => {
@@ -790,7 +1074,7 @@ export function AdminPortalClient({
                 const cond = getConditionMeta(score);
                 const beforePhoto =
                   r.photoDataUrl || '/real-media/roadtrace/dvg-real/wm-karnataka-road-damage-1.jpg';
-                const afterPhoto = r.repairEvidence?.afterPhotoDataUrl || resolvePhotos[r.id] || null;
+                const afterPhoto = r.repairEvidence?.afterPhotoDataUrl || null;
                 const isBusy = busyReportId === r.id;
 
                 return (
@@ -798,7 +1082,7 @@ export function AdminPortalClient({
                     key={r.id}
                     className={`flex flex-col overflow-hidden rounded-2xl border ${cardCls}`}
                   >
-                    {/* VISUAL EVIDENCE PHOTO HEADER (BEFORE vs AFTER) */}
+                    {/* VISUAL EVIDENCE PHOTO HEADER (BEFORE vs VERIFIED ON-SITE AFTER) */}
                     <div
                       className={`grid gap-px bg-black/20 ${
                         afterPhoto ? 'grid-cols-2' : 'grid-cols-1'
@@ -809,7 +1093,7 @@ export function AdminPortalClient({
                         onClick={() =>
                           setLightboxPhoto({
                             url: beforePhoto,
-                            caption: `${r.id} · Citizen Reported Condition — ${r.locationLabel}`,
+                            caption: `${r.id} · Reported Defect — ${r.locationLabel} (${getPhotoSourceLabel(r.photoDataUrl, false)})`,
                           })
                         }
                         className="group relative h-44 w-full overflow-hidden bg-slate-950 text-left"
@@ -821,7 +1105,10 @@ export function AdminPortalClient({
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
                         <span className="absolute left-2 top-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-extrabold uppercase text-rose-300 backdrop-blur-xs">
-                          {r.photoDataUrl ? 'Citizen Geo-Photo' : 'Site Reference'}
+                          BEFORE · Reported
+                        </span>
+                        <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[9.5px] font-semibold text-slate-200 backdrop-blur-xs">
+                          Source: {getPhotoSourceLabel(beforePhoto, false)}
                         </span>
                         <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white opacity-90">
                           <ZoomIn className="h-3 w-3" />
@@ -835,7 +1122,7 @@ export function AdminPortalClient({
                           onClick={() =>
                             setLightboxPhoto({
                               url: afterPhoto,
-                              caption: `${r.id} · Post-Repair Verification Proof`,
+                              caption: `${r.id} · Post-Repair Proof (${getPhotoSourceLabel(afterPhoto, true)})`,
                             })
                           }
                           className="group relative h-44 w-full overflow-hidden bg-slate-950 text-left"
@@ -847,7 +1134,10 @@ export function AdminPortalClient({
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                           />
                           <span className="absolute left-2 top-2 rounded-md bg-emerald-600/90 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
-                            After Repair Proof
+                            AFTER · Verified Proof
+                          </span>
+                          <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-200 backdrop-blur-xs">
+                            Source: {getPhotoSourceLabel(afterPhoto, true)}
                           </span>
                         </button>
                       )}
@@ -913,9 +1203,19 @@ export function AdminPortalClient({
                             </span>
                           </div>
                         </div>
+
+                        {r.repairEvidence && (
+                          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-700 dark:text-emerald-200">
+                            <div className="font-extrabold">
+                              Verified Repair Proof ({r.repairEvidence.afterDate}) ·{' '}
+                              {r.repairEvidence.verifiedBy}
+                            </div>
+                            <p className="mt-0.5">{r.repairEvidence.afterSummary}</p>
+                          </div>
+                        )}
                       </div>
 
-                      {/* REAL MUNICIPAL WORKFLOW: ASSIGN DEPT + UPLOAD PROOF + TRIAGE */}
+                      {/* REAL MUNICIPAL WORKFLOW: ASSIGN DEPT + MANDATORY ON-SITE AI RESOLUTION */}
                       <div className="space-y-2 border-t border-current/10 pt-3">
                         <div className="flex flex-wrap gap-2">
                           <select
@@ -940,7 +1240,7 @@ export function AdminPortalClient({
                                 action: 'assign_department',
                                 assignedDepartment:
                                   deptDrafts[r.id] ?? r.assignedDepartment ?? DEPARTMENTS[0]!,
-                                slaHours: score >= 75 ? 12 : 24,
+                                slaHours: score >= 80 ? 12 : 24,
                               })
                             }
                             className="inline-flex h-8 items-center gap-1 rounded-lg bg-slate-700 px-3 text-xs font-bold text-white hover:bg-slate-600 disabled:opacity-50"
@@ -950,41 +1250,14 @@ export function AdminPortalClient({
                           </button>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="text"
-                            value={resolveNotes[r.id] ?? ''}
-                            onChange={(e) =>
-                              setResolveNotes((prev) => ({ ...prev, [r.id]: e.target.value }))
-                            }
-                            placeholder="Field officer inspection / repair proof note..."
-                            className={`h-8 min-w-[170px] flex-1 rounded-lg border px-2.5 text-xs ${inputCls}`}
-                          />
-                          <label className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-dashed border-[#0d7480] px-2.5 text-[11px] font-bold text-[#0d7480] hover:bg-[#0d7480]/10 dark:text-[#14b8a6]">
-                            <Camera className="h-3.5 w-3.5" />
-                            <span>{resolvePhotos[r.id] ? 'Proof Ready' : 'After Photo'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={async (e) => {
-                                const f = e.target.files?.[0];
-                                if (!f) return;
-                                const dataUrl = await fileToCompressedDataUrl(f);
-                                setResolvePhotos((prev) => ({ ...prev, [r.id]: dataUrl }));
-                              }}
-                            />
-                          </label>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() =>
                               handleOfficerUpdate(r.id, { action: 'review', status: 'verified' })
                             }
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0d7480] px-3 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0d7480] px-2.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Verify
@@ -995,41 +1268,39 @@ export function AdminPortalClient({
                             onClick={() =>
                               handleOfficerUpdate(r.id, { action: 'review', status: 'in_progress' })
                             }
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-600 px-2.5 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50"
                           >
                             <Wrench className="h-3.5 w-3.5" />
                             In Progress
                           </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              handleOfficerUpdate(r.id, {
-                                action: 'resolve_with_evidence',
-                                afterSummary:
-                                  resolveNotes[r.id]?.trim() ||
-                                  `Field rectification verified & signed off by ${session.displayName}.`,
-                                verifiedBy: `${session.displayName} (${session.department})`,
-                                afterPhotoDataUrl:
-                                  resolvePhotos[r.id] ??
-                                  '/real-media/roadtrace/dvg-real/dscl-mandipet-2024.jpg',
-                              })
-                            }
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            Resolve + Proof
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              handleOfficerUpdate(r.id, { action: 'review', status: 'rejected' })
-                            }
-                            className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 text-xs font-bold text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
-                          >
-                            Reject
-                          </button>
+                          {r.status !== 'resolved' ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setProofModalReport(r)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                              <Camera className="h-3.5 w-3.5" />
+                              Resolve On-Site (AI + GPS / DSLR)
+                            </button>
+                          ) : (
+                            <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 text-[11px] font-extrabold text-emerald-500">
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              Verified On-Site
+                            </span>
+                          )}
+                          {r.status !== 'resolved' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleOfficerUpdate(r.id, { action: 'review', status: 'rejected' })
+                              }
+                              className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 text-xs font-bold text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1048,11 +1319,12 @@ export function AdminPortalClient({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold uppercase tracking-wider">
-                  ROADTRACE Davangere Corridors — Work Photos &amp; Contractor DLP Verification
+                  ROADTRACE Davangere Corridors — Work Photos, Official Contractor Desk &amp; Road Warranty
                 </h2>
                 <p className={`text-xs ${mutedCls}`}>
-                  Every corridor pairs real Davangere / Karnataka before-and-after site photography
-                  with verified public contractor records and active Karnataka DLP warranty shields.
+                  Every corridor computes a deterministic Condition Score from pavement class, repeat
+                  defects, and lifecycle stage — paired with verified Davangere / Karnataka site
+                  photography, active road warranty dates, and admin-only contractor contact desks.
                 </p>
               </div>
             </div>
@@ -1060,6 +1332,7 @@ export function AdminPortalClient({
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {rtSections.map((sec) => {
                 const rri = computeRoadReliabilityIndex(sec);
+                const truthCond = computeTruthfulConditionScore(sec);
                 const dlp = computeContractTenureProtection({ section: sec, contractor: null });
                 const linkedPub = PUBLIC_DAVANGERE_CONTRACTORS.find((c) =>
                   c.linkedRoadSectionIds.includes(sec.id)
@@ -1071,20 +1344,36 @@ export function AdminPortalClient({
                   sectionPhotoDrafts[sec.id] ||
                   sec.afterPhotoUrl ||
                   '/real-media/roadtrace/dvg-real/dscl-mandipet-2024.jpg';
+                const condTone =
+                  truthCond.band === 'critical'
+                    ? 'text-rose-500'
+                    : truthCond.band === 'poor'
+                    ? 'text-amber-500'
+                    : truthCond.band === 'fair'
+                    ? 'text-sky-500'
+                    : 'text-emerald-500';
+                const condPillCls =
+                  truthCond.band === 'critical'
+                    ? 'border-rose-500/35 bg-rose-500/15 text-rose-500'
+                    : truthCond.band === 'poor'
+                    ? 'border-amber-500/35 bg-amber-500/15 text-amber-500'
+                    : truthCond.band === 'fair'
+                    ? 'border-sky-500/35 bg-sky-500/15 text-sky-500'
+                    : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-500';
 
                 return (
                   <div
                     key={sec.id}
                     className={`overflow-hidden rounded-2xl border ${cardCls}`}
                   >
-                    {/* REAL BEFORE / AFTER DAVANGERE WORK PHOTO PAIR */}
+                    {/* REAL BEFORE / AFTER DAVANGERE WORK PHOTO PAIR WITH PROVENANCE */}
                     <div className="grid grid-cols-2 gap-px bg-black/25">
                       <button
                         type="button"
                         onClick={() =>
                           setLightboxPhoto({
                             url: beforeUrl,
-                            caption: `${sec.id} BEFORE (${sec.beforePhotoDate ?? 'Baseline'}) · ${sec.name}`,
+                            caption: `${sec.id} BEFORE (${sec.beforePhotoDate ?? 'Baseline'}) · ${sec.name} · ${getPhotoSourceLabel(beforeUrl, false)}`,
                           })
                         }
                         className="group relative h-40 w-full overflow-hidden bg-slate-950 text-left"
@@ -1098,6 +1387,9 @@ export function AdminPortalClient({
                         <span className="absolute left-2 top-2 rounded bg-rose-600/90 px-2 py-0.5 text-[10px] font-extrabold text-white">
                           BEFORE · {sec.beforePhotoDate ?? 'Logged'}
                         </span>
+                        <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold text-slate-200 backdrop-blur-xs">
+                          {getPhotoSourceLabel(beforeUrl, false)}
+                        </span>
                       </button>
 
                       <button
@@ -1105,7 +1397,7 @@ export function AdminPortalClient({
                         onClick={() =>
                           setLightboxPhoto({
                             url: afterUrl,
-                            caption: `${sec.id} AFTER (${sec.afterPhotoDate ?? 'Completed'}) · ${sec.name}`,
+                            caption: `${sec.id} AFTER (${sec.afterPhotoDate ?? 'Completed'}) · ${sec.name} · ${getPhotoSourceLabel(afterUrl, true)}`,
                           })
                         }
                         className="group relative h-40 w-full overflow-hidden bg-slate-950 text-left"
@@ -1119,6 +1411,9 @@ export function AdminPortalClient({
                         <span className="absolute left-2 top-2 rounded bg-emerald-600/90 px-2 py-0.5 text-[10px] font-extrabold text-white">
                           AFTER · {sec.afterPhotoDate ?? 'Verified'}
                         </span>
+                        <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200 backdrop-blur-xs">
+                          {getPhotoSourceLabel(afterUrl, true)}
+                        </span>
                       </button>
                     </div>
 
@@ -1131,67 +1426,143 @@ export function AdminPortalClient({
                           </div>
                           <h3 className="mt-0.5 text-sm font-extrabold">{sec.name}</h3>
                         </div>
-                        <span className="shrink-0 rounded-md bg-current/10 px-2 py-0.5 text-[10px] font-bold uppercase">
-                          {sec.currentStatus.replace(/_/g, ' ')}
+                        <span
+                          className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase ${condPillCls}`}
+                        >
+                          {truthCond.label}
                         </span>
                       </div>
 
-                      {/* LINKED REAL CONTRACTOR + DLP SHIELD */}
+                      {/* EXPLICIT ROAD WARRANTY (DLP) STATUS BANNER */}
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] font-bold ${
+                          dlp.isUnderActiveContract
+                            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                            : 'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {dlp.isUnderActiveContract
+                              ? `ROAD WARRANTY ACTIVE · ${dlp.monthsRemaining}m remaining (expires ${dlp.expiryDateIso?.slice(0, 10) ?? 'active'})`
+                              : `ROAD WARRANTY EXPIRED · Ended ${dlp.expiryDateIso?.slice(0, 10) ?? 'previously'}`}
+                          </span>
+                        </div>
+                        <span className="hud-mono text-[10px] uppercase opacity-90">
+                          {sec.dlpMonths ?? linkedPub?.typicalDlpMonths ?? 24}m {sec.pavementType ?? 'BC'} DLP
+                        </span>
+                      </div>
+
+                      {/* LINKED REAL CONTRACTOR LOGO / AUTHORITY SEAL + ADMIN-ONLY PHONE DESK */}
                       {linkedPub && (
-                        <div className={`flex items-center gap-2.5 rounded-xl border p-2.5 ${subCardCls}`}>
-                          {linkedPub.logoUrl ? (
-                            <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded-lg bg-white p-1 ring-1 ring-black/10">
-                              <img
-                                src={linkedPub.logoUrl}
-                                alt={linkedPub.shortName}
-                                className="max-h-full max-w-full object-contain"
-                              />
-                            </div>
-                          ) : (
-                            <div className="flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-[#102630] text-amber-300">
-                              <span className="hud-mono text-xs font-black">
-                                {linkedPub.monogram}
-                              </span>
-                            </div>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-extrabold">
-                              {linkedPub.contractorName}
-                            </div>
-                            <div className={`truncate text-[10.5px] ${mutedCls}`}>
-                              {linkedPub.disclosedValue}
+                        <div className={`space-y-2 rounded-xl border p-2.5 ${subCardCls}`}>
+                          <div className="flex items-center gap-2.5">
+                            {linkedPub.logoUrl ? (
+                              <div className="flex h-11 w-16 shrink-0 items-center justify-center rounded-lg bg-white p-1.5 ring-1 ring-black/10">
+                                <img
+                                  src={linkedPub.logoUrl}
+                                  alt={linkedPub.shortName}
+                                  className="max-h-full max-w-full object-contain"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex h-11 w-16 shrink-0 items-center justify-center gap-1 rounded-lg bg-white px-1.5 py-1 ring-1 ring-black/10">
+                                <img
+                                  src={linkedPub.authorityLogoUrl}
+                                  alt={linkedPub.authority}
+                                  className="h-7 w-7 object-contain"
+                                />
+                                <span className="hud-mono text-[10px] font-black text-[#0f2430]">
+                                  {linkedPub.monogram}
+                                </span>
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-extrabold">
+                                {linkedPub.contractorName}
+                              </div>
+                              <div className={`truncate text-[10.5px] ${mutedCls}`}>
+                                {linkedPub.registrationClass} · {linkedPub.disclosedValue}
+                              </div>
                             </div>
                           </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                              dlp.isUnderActiveContract
-                                ? 'bg-emerald-500/15 text-emerald-500'
-                                : 'bg-amber-500/15 text-amber-500'
+
+                          {/* ADMIN-ONLY VERIFIED CONTRACTOR / AUTHORITY PHONE NUMBER */}
+                          <div
+                            className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                              isDark
+                                ? 'border-white/10 bg-[#070e13]'
+                                : 'border-[#1f3038]/12 bg-white'
                             }`}
                           >
-                            {dlp.isUnderActiveContract
-                              ? `DLP ${dlp.monthsRemaining}m Left`
-                              : 'DLP Ended'}
-                          </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 font-extrabold text-[#0d7480] dark:text-[#14b8a6]">
+                                <Phone className="h-3 w-3 shrink-0" />
+                                <span className="hud-mono">{linkedPub.adminContactPhone}</span>
+                                <span className="rounded bg-[#0d7480]/15 px-1.5 py-0.5 text-[9px] font-extrabold uppercase">
+                                  ADMIN ONLY
+                                </span>
+                              </div>
+                              <div className={`truncate text-[10px] ${mutedCls}`}>
+                                {linkedPub.adminContactOfficeLabel}
+                                {linkedPub.adminContactEmail ? ` · ${linkedPub.adminContactEmail}` : ''}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <a
+                                href={`tel:${linkedPub.adminContactPhone.replace(/[^+\d]/g, '')}`}
+                                className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-[10.5px] font-bold text-white hover:bg-emerald-500"
+                              >
+                                <Phone className="h-3 w-3" />
+                                Call
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(linkedPub.adminContactPhone);
+                                  showToast(`Copied official phone for ${linkedPub.shortName}: ${linkedPub.adminContactPhone}`);
+                                }}
+                                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10.5px] font-bold ${cardCls}`}
+                              >
+                                <Copy className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       )}
 
-                      <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
-                        <div className={`rounded-lg border py-1.5 ${subCardCls}`}>
-                          <div className={`text-[10px] ${mutedCls}`}>RRI Score</div>
-                          <div className="hud-mono font-extrabold">
-                            {rri.score !== null ? `${rri.score}/100` : 'Unranked'}
+                      {/* TRUTHFUL CONDITION SCORE + RRI + REPEAT DEFECTS */}
+                      <div className="space-y-1.5">
+                        <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                          <div className={`rounded-lg border py-1.5 ${subCardCls}`}>
+                            <div className={`text-[10px] ${mutedCls}`}>RRI Score</div>
+                            <div className="hud-mono font-extrabold">
+                              {rri.score !== null ? `${rri.score}/100` : 'Unranked'}
+                            </div>
+                          </div>
+                          <div
+                            title={truthCond.formulaNote}
+                            className={`rounded-lg border py-1.5 ${subCardCls}`}
+                          >
+                            <div className={`text-[10px] ${mutedCls}`}>Condition (AI Calc)</div>
+                            <div className={`hud-mono font-extrabold ${condTone}`}>
+                              {truthCond.score}/100
+                            </div>
+                          </div>
+                          <div className={`rounded-lg border py-1.5 ${subCardCls}`}>
+                            <div className={`text-[10px] ${mutedCls}`}>Repeat Defects</div>
+                            <div
+                              className={`hud-mono font-extrabold ${
+                                sec.recurringDefectsCount > 0 ? 'text-rose-500' : 'text-emerald-500'
+                              }`}
+                            >
+                              {sec.recurringDefectsCount}
+                            </div>
                           </div>
                         </div>
-                        <div className={`rounded-lg border py-1.5 ${subCardCls}`}>
-                          <div className={`text-[10px] ${mutedCls}`}>Condition</div>
-                          <div className="hud-mono font-extrabold">{sec.conditionScore}/100</div>
-                        </div>
-                        <div className={`rounded-lg border py-1.5 ${subCardCls}`}>
-                          <div className={`text-[10px] ${mutedCls}`}>Repeat Defects</div>
-                          <div className="hud-mono font-extrabold text-rose-500">
-                            {sec.recurringDefectsCount}
-                          </div>
+                        <div className={`hud-mono rounded-lg px-2 py-1 text-[10px] ${mutedCls}`}>
+                          Formula: {truthCond.formulaNote}
                         </div>
                       </div>
 
@@ -1265,10 +1636,122 @@ export function AdminPortalClient({
         )}
 
         {/* ===================================================================
-            TAB 3: API KEYS VAULT FOR SUPER ADMIN, DCC OFFICER & TRANSIT ADMIN
+            TAB 3: URBANIX STRONG AI COMMAND CENTER + SCOPED API KEYS VAULT
            =================================================================== */}
         {activeTab === 'api_keys' && (
           <div className="space-y-6">
+            {/* STRONG AI OPERATIONS COMMAND CENTER (FRONT & CENTER!) */}
+            <section
+              className={`space-y-4 rounded-2xl border p-5 ${
+                isDark
+                  ? 'border-teal-500/35 bg-gradient-to-br from-[#0c1d24] via-[#101c25] to-[#0a131a]'
+                  : 'border-[#0d7480]/30 bg-gradient-to-br from-[#eefaf8] via-white to-[#f2f7fb]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0d7480] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                      <BrainCircuit className="h-3.5 w-3.5" />
+                      ACTIVE MUNICIPAL AI COMMAND
+                    </span>
+                    <span className={`text-[11px] font-bold ${mutedCls}`}>
+                      {aiBriefing?.engineUsed ?? 'URBANIX 6-Gate Vision + DSLR EXIF + IRC:82 AI'}
+                    </span>
+                  </div>
+                  <h2 className="text-base font-extrabold">
+                    AI Triage, DLP Warranty Enforcement &amp; Dispatch Copilot
+                  </h2>
+                  <p className={`max-w-3xl text-xs leading-relaxed ${mutedCls}`}>
+                    Automatically analyzes open citizen defects, verifies On-Site Camera &amp; DSLR
+                    EXIF repair proofs, flags roads failing during active DLP warranties, and drafts
+                    ready-to-issue Contractor Rectification Notices with direct contractor dial actions.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => runAiOperationsBriefing(false)}
+                  disabled={aiScanning}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0d7480] px-4 text-xs font-extrabold text-white hover:opacity-90 disabled:opacity-50"
+                >
+                  <Sparkles className={`h-3.5 w-3.5 ${aiScanning ? 'animate-spin' : ''}`} />
+                  {aiScanning ? 'Running AI Scan...' : 'Run Deep AI Scan'}
+                </button>
+              </div>
+
+              <div className={`rounded-xl border p-3.5 text-xs leading-relaxed ${subCardCls}`}>
+                <div className="mb-1 text-[10.5px] font-extrabold uppercase tracking-wider text-[#0d7480] dark:text-[#14b8a6]">
+                  Executive AI Situation Brief
+                </div>
+                <p className="font-semibold">
+                  {aiBriefing?.executiveBrief ??
+                    'Analyzing open civic queues, repeat road distress, and contractor DLP warranty windows...'}
+                </p>
+              </div>
+
+              {aiBriefing && aiBriefing.recommendations.length > 0 && (
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  {aiBriefing.recommendations.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className={`flex flex-col justify-between space-y-2.5 rounded-xl border p-3.5 ${subCardCls}`}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[9.5px] font-extrabold uppercase ${
+                              rec.urgency === 'critical'
+                                ? 'bg-rose-500/15 text-rose-500'
+                                : rec.urgency === 'high'
+                                ? 'bg-amber-500/15 text-amber-500'
+                                : 'bg-sky-500/15 text-sky-500'
+                            }`}
+                          >
+                            {rec.urgency} AI PRIORITY · {rec.targetId}
+                          </span>
+                          <span className={`text-[10.5px] font-bold ${mutedCls}`}>
+                            {rec.department}
+                          </span>
+                        </div>
+                        <h3 className="text-xs font-extrabold">{rec.title}</h3>
+                        <p className={`text-[11px] leading-relaxed ${mutedCls}`}>
+                          {rec.actionSummary}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 border-t border-current/10 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(rec.draftNotice);
+                            showToast(`Copied AI official notice for ${rec.targetId}.`, 'ok');
+                          }}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0d7480] px-2.5 text-[11px] font-bold text-white hover:opacity-90"
+                        >
+                          <Copy className="h-3 w-3" />
+                          Copy AI Notice
+                        </button>
+                        {rec.contractorPhone && (
+                          <a
+                            href={`tel:${rec.contractorPhone.replace(/[^+\d]/g, '')}`}
+                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-bold text-white hover:bg-emerald-500"
+                          >
+                            <Phone className="h-3 w-3" />
+                            Call {rec.contractorPhone}
+                          </a>
+                        )}
+                        {rec.contractorName && (
+                          <span className={`truncate text-[10.5px] font-semibold ${mutedCls}`}>
+                            {rec.contractorName}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
             <section className={`space-y-4 rounded-2xl border p-5 ${cardCls}`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1278,7 +1761,7 @@ export function AdminPortalClient({
                   </h2>
                   <p className={`mt-0.5 text-xs ${mutedCls}`}>
                     Real-time HTTP health checks across Davangere live weather/monsoon feed, Esri
-                    Web Mercator tiles, 5-Gate Vision AI, Transit GTFS-RT, and DCC/KPPP DLP sync.
+                    Web Mercator tiles, 6-Gate + DSLR Vision AI, Transit GTFS-RT, and DCC/KPPP DLP sync.
                   </p>
                 </div>
                 <button
@@ -1565,52 +2048,141 @@ export function AdminPortalClient({
             TAB 4: IMMUTABLE SECURITY & TAMPER-DETECTION AUDIT LOG
            =================================================================== */}
         {activeTab === 'audit' && (
-          <section className={`space-y-3 rounded-2xl border p-5 ${cardCls}`}>
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider">
-                <ShieldAlert className="h-4 w-4 text-emerald-500" />
-                <span>Append-Only Officer &amp; Anti-Tamper Audit Trail ({logs.length})</span>
-              </h2>
+          <section className={`space-y-4 rounded-2xl border p-5 ${cardCls}`}>
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider">
+                  <ShieldAlert className="h-4 w-4 text-emerald-500" />
+                  <span>Human-Readable Security &amp; Operations Audit Trail ({logs.length})</span>
+                </h2>
+                <p className={`mt-0.5 text-xs ${mutedCls}`}>
+                  Every officer sign-in, department dispatch, AI proof check, and blocked tamper
+                  attempt is logged server-side with IST timestamps and role identity.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportAuditCsv}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#0d7480] px-3.5 text-xs font-bold text-white hover:opacity-90"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export Audit CSV
+              </button>
             </div>
 
-            <div className="space-y-2">
-              {logs.map((entry) => (
-                <div
-                  key={entry.id}
-                  className={`flex flex-col justify-between gap-1.5 rounded-xl border p-3 text-xs sm:flex-row sm:items-center ${subCardCls}`}
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="hud-mono font-bold text-[#0d7480] dark:text-[#14b8a6]">
-                        {entry.id}
-                      </span>
-                      <span className="font-bold">{entry.action}</span>
-                      <span className={`text-[11px] ${mutedCls}`}>
-                        by {entry.actor} ({entry.role})
-                      </span>
-                    </div>
-                    <p className={`text-[11.5px] ${mutedCls}`}>{entry.details}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                        entry.outcome === 'allowed'
-                          ? 'bg-emerald-500/15 text-emerald-500'
-                          : 'bg-rose-500/15 text-rose-500'
-                      }`}
-                    >
-                      {entry.outcome}
-                    </span>
-                    <span className={`hud-mono text-[10.5px] ${mutedCls}`}>
-                      {entry.timestamp.slice(0, 19).replace('T', ' ')}
-                    </span>
-                  </div>
-                </div>
-              ))}
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `All Events (${logs.length})` },
+                    { id: 'allowed', label: `Allowed (${logs.length - metrics.blockedLogs})` },
+                    { id: 'blocked', label: `Blocked / Security (${metrics.blockedLogs})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setAuditFilter(f.id)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                      auditFilter === f.id
+                        ? 'border-[#0d7480] bg-[#0d7480] text-white'
+                        : subCardCls
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Filter by officer, event, report ID..."
+                className={`h-9 w-full rounded-lg border px-3 text-xs sm:w-64 ${inputCls}`}
+              />
             </div>
+
+            {filteredLogs.length === 0 ? (
+              <div className={`rounded-xl border p-6 text-center text-xs ${subCardCls}`}>
+                No audit events match your current filter.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filteredLogs.map((entry) => {
+                  const meta = mapAuditActionMeta(entry.action, entry.outcome);
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`flex flex-col justify-between gap-2 rounded-xl border p-3.5 text-xs md:flex-row md:items-center ${subCardCls}`}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-[9.5px] font-extrabold uppercase ${meta.catCls}`}
+                          >
+                            {meta.category}
+                          </span>
+                          <span className="text-xs font-extrabold">{meta.title}</span>
+                          <span className="hud-mono text-[10.5px] font-bold text-[#0d7480] dark:text-[#14b8a6]">
+                            #{entry.id}
+                          </span>
+                        </div>
+                        <p className={`text-[11.5px] leading-snug ${mutedCls}`}>{entry.details}</p>
+                        <div className={`flex flex-wrap items-center gap-2 text-[10.5px] ${mutedCls}`}>
+                          <span>
+                            Officer / Actor: <strong className="text-current">{entry.actor}</strong>
+                          </span>
+                          <span>·</span>
+                          <span className="rounded bg-current/10 px-1.5 py-0.5 text-[9.5px] font-bold uppercase">
+                            {entry.role.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-row items-center justify-between gap-2 md:flex-col md:items-end">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                            entry.outcome === 'allowed'
+                              ? 'bg-emerald-500/15 text-emerald-500'
+                              : 'bg-rose-500/15 text-rose-500'
+                          }`}
+                        >
+                          {entry.outcome === 'allowed' ? 'VERIFIED ALLOWED' : 'BLOCKED'}
+                        </span>
+                        <span className={`hud-mono text-[10.5px] ${mutedCls}`}>
+                          {formatIstTimestamp(entry.timestamp)} IST
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
       </main>
+
+      {/* MANDATORY ON-SITE AI + GPS + DSLR AFTER-REPAIR PROOF MODAL */}
+      {proofModalReport && (
+        <AdminRepairProofModal
+          report={proofModalReport}
+          officerName={session.displayName}
+          officerDepartment={session.department}
+          isDark={isDark}
+          onClose={() => setProofModalReport(null)}
+          onResolved={(updatedReport) => {
+            setReports((prev) =>
+              prev.map((item) => (item.id === updatedReport.id ? updatedReport : item))
+            );
+            setProofModalReport(null);
+            showToast(
+              `Issue ${updatedReport.id} resolved with 6-Gate AI + GPS verified on-site after photo.`,
+              'ok'
+            );
+            loadDashboardData(true);
+            runAiOperationsBriefing(true);
+          }}
+        />
+      )}
 
       {/* FULL-SCREEN PHOTO INSPECTION LIGHTBOX */}
       {lightboxPhoto && (
