@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   BUS_ROUTES,
+  BUS_STOP_PASSPORTS,
   DAVANGERE_CENTER,
   DAVANGERE_LANDMARKS,
   DEMO_AMBULANCE_FLEET,
@@ -118,6 +119,19 @@ interface DavangereThreeGameWorldProps {
   topDownViewSeq?: number;
   watchPlace?: { coordinate: LngLat; label: string; radiusMeters: number } | null;
   focusTarget: ThreeWorldFocusTarget | null;
+  minimalHud?: boolean;
+  embedded?: boolean;
+  allowWheelZoom?: boolean;
+  dropPinMode?: boolean;
+  droppedPinCoord?: LngLat | null;
+  onMapClickCoordinate?: (coord: LngLat) => void;
+  showBusStops?: boolean;
+  selectedBusStopId?: string | null;
+  onSelectBusStop?: (stopId: string) => void;
+  showRoadDefects?: boolean;
+  roadDefectPins?: Array<{ id: string; title: string; coordinate: LngLat; isCritical?: boolean }>;
+  zoomInSeq?: number;
+  zoomOutSeq?: number;
   onSelectBus: (busId: string) => void;
   onSelectAmbulance: (ambulanceId: string) => void;
   onSelectWasteVehicle?: (vehicleId: string) => void;
@@ -752,80 +766,282 @@ function buildCleanAsphaltRoad(
   return grp;
 }
 
-/** Proportional, Crisp KSRTC / Davangere City Bus (fits cleanly inside its lane!) */
+/** Crisp Blue Teardrop Bus Stop Pin matching the reference 3D City View (high-DPI canvas sprite) */
+function createBusTeardropPinSprite(stopName: string, stopId: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Subtle ground shadow glow
+  const grd = ctx.createRadialGradient(128, 226, 4, 128, 226, 36);
+  grd.addColorStop(0, 'rgba(37, 99, 235, 0.55)');
+  grd.addColorStop(1, 'rgba(37, 99, 235, 0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.arc(128, 226, 36, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Blue teardrop pin body with crisp white border
+  ctx.beginPath();
+  ctx.moveTo(128, 224);
+  ctx.bezierCurveTo(96, 174, 58, 134, 58, 94);
+  ctx.arc(128, 94, 70, Math.PI, 0, false);
+  ctx.bezierCurveTo(198, 134, 160, 174, 128, 224);
+  ctx.closePath();
+  const pinGrad = ctx.createLinearGradient(128, 24, 128, 224);
+  pinGrad.addColorStop(0, '#38BDF8');
+  pinGrad.addColorStop(0.55, '#2563EB');
+  pinGrad.addColorStop(1, '#1D4ED8');
+  ctx.fillStyle = pinGrad;
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.stroke();
+
+  // Crisp white bus glyph inside teardrop
+  ctx.fillStyle = '#FFFFFF';
+  drawRoundedRect(ctx, 94, 56, 68, 66, 14);
+  ctx.fill();
+  ctx.fillStyle = '#1D4ED8';
+  drawRoundedRect(ctx, 102, 66, 52, 28, 6);
+  ctx.fill();
+  ctx.fillStyle = '#1D4ED8';
+  ctx.beginPath();
+  ctx.arc(108, 108, 6, 0, Math.PI * 2);
+  ctx.arc(148, 108, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  drawRoundedRect(ctx, 102, 122, 12, 10, 4);
+  ctx.fill();
+  drawRoundedRect(ctx, 142, 122, 12, 10, 4);
+  ctx.fill();
+
+  // Compact readable dark frosted stop tag at very top
+  const shortName = stopName.length > 18 ? `${stopName.slice(0, 16)}…` : stopName;
+  ctx.font = '700 22px Inter, system-ui, sans-serif';
+  const tw = Math.min(244, ctx.measureText(shortName).width + 22);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  drawRoundedRect(ctx, (256 - tw) / 2, 0, tw, 30, 10);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(147, 197, 253, 0.65)';
+  ctx.stroke();
+  ctx.fillStyle = '#F8FAFC';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(shortName, 128, 15);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+  );
+  sprite.scale.set(5.4, 5.4, 1);
+  sprite.renderOrder = 22;
+  sprite.userData.busStopId = stopId;
+  return sprite;
+}
+
+/** Crisp Red '+' Hospital Teardrop Pin + Dark Distance Card matching the reference screenshot */
+function createHospitalDistancePinSprite(name: string, distKm: string, landmarkId: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 512, 192);
+
+  // Dark glass info pill on right
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  drawRoundedRect(ctx, 118, 22, 376, 98, 22);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.stroke();
+
+  const shortTitle = name.length > 22 ? `${name.slice(0, 20)}…` : name;
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '700 30px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(shortTitle, 162, 56);
+
+  ctx.fillStyle = '#CBD5E1';
+  ctx.font = '500 24px Inter, system-ui, sans-serif';
+  ctx.fillText(distKm, 162, 94);
+
+  // Bold red teardrop '+' pin on left
+  ctx.beginPath();
+  ctx.moveTo(92, 184);
+  ctx.bezierCurveTo(64, 144, 34, 112, 34, 74);
+  ctx.arc(92, 74, 58, Math.PI, 0, false);
+  ctx.bezierCurveTo(150, 112, 120, 144, 92, 184);
+  ctx.closePath();
+  ctx.fillStyle = '#EF4444';
+  ctx.fill();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.stroke();
+
+  // White medical cross
+  ctx.fillStyle = '#FFFFFF';
+  drawRoundedRect(ctx, 82, 46, 20, 56, 4);
+  ctx.fill();
+  drawRoundedRect(ctx, 64, 64, 56, 20, 4);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+  );
+  sprite.scale.set(16.8, 6.3, 1);
+  sprite.renderOrder = 25;
+  sprite.userData.landmarkId = landmarkId;
+  return sprite;
+}
+
+/** Architectural 3D Davangere Bus Shelter (roof canopy, columns, bench, glass back wall, sign pole + teardrop pin) */
+function create3DBusStopShelter(stopId: string, stopName: string) {
+  const grp = new THREE.Group();
+  grp.userData.busStopId = stopId;
+
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.7 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.32, metalness: 0.25 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x93c5fd,
+    roughness: 0.12,
+    metalness: 0.45,
+    transparent: true,
+    opacity: 0.55,
+  });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
+
+  // Concrete boarding plinth
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.3), padMat);
+  plinth.position.y = 0.07;
+  plinth.userData.busStopId = stopId;
+  grp.add(plinth);
+
+  // Twin steel shelter columns
+  for (const sx of [-1.05, 1.05]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.35, 8), steelMat);
+    col.position.set(sx, 0.78, -0.35);
+    col.userData.busStopId = stopId;
+    grp.add(col);
+  }
+
+  // Tinted glass rear wind-screen + passenger bench
+  const backGlass = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.95, 0.06), glassMat);
+  backGlass.position.set(0, 0.72, -0.36);
+  backGlass.userData.busStopId = stopId;
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 0.38), benchMat);
+  bench.position.set(0, 0.36, -0.14);
+  bench.userData.busStopId = stopId;
+  grp.add(backGlass, bench);
+
+  // Angled architectural blue shelter roof canopy
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.1, 1.32), canopyMat);
+  roof.position.set(0, 1.48, 0.02);
+  roof.rotation.x = 0.08;
+  roof.userData.busStopId = stopId;
+  grp.add(roof);
+
+  // Side illuminated bus-stop totem pole
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.9, 8), steelMat);
+  pole.position.set(1.52, 0.95, 0.12);
+  const signHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.42, 0.09),
+    new THREE.MeshBasicMaterial({ color: 0x2563eb })
+  );
+  signHead.position.set(1.52, 1.82, 0.12);
+  signHead.userData.busStopId = stopId;
+  grp.add(pole, signHead);
+
+  // Crisp floating blue teardrop bus pin directly above the shelter
+  const pin = createBusTeardropPinSprite(stopName, stopId);
+  pin.position.set(0, 4.9, 0);
+  grp.add(pin);
+
+  return { group: grp, pin };
+}
+
+/** Proportional, Enlarged Royal-Blue & White Davangere City Bus matching the reference 3D City View */
 function createDetailed3DBus(regPlate: string, routeBadge: string, busId: string) {
   const group = new THREE.Group();
   group.userData.busId = busId;
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc22026, roughness: 0.36, metalness: 0.16 });
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.78, 3.85), bodyMat);
-  lower.position.y = 0.65;
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.3, metalness: 0.22 });
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.84, 4.15), bodyMat);
+  lower.position.y = 0.68;
   lower.userData.busId = busId;
   group.add(lower);
 
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.2, 3.8), stripeMat);
-  stripe.position.y = 0.82;
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.18, 4.12), stripeMat);
+  stripe.position.y = 0.88;
   group.add(stripe);
 
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.14, metalness: 0.72 });
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.62, 3.6), glassMat);
-  cabin.position.y = 1.32;
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.82 });
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.68, 3.88), glassMat);
+  cabin.position.y = 1.38;
   cabin.userData.busId = busId;
   group.add(cabin);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.16, 3.7), stripeMat);
-  roof.position.y = 1.68;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.16, 4.02), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.32 }));
+  roof.position.y = 1.76;
   group.add(roof);
 
   const ac = new THREE.Mesh(
-    new THREE.BoxGeometry(0.85, 0.18, 1.5),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
+    new THREE.BoxGeometry(0.9, 0.2, 1.65),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 })
   );
-  ac.position.set(0, 1.84, -0.1);
+  ac.position.set(0, 1.94, -0.1);
   group.add(ac);
 
   const led = new THREE.Mesh(
-    new THREE.BoxGeometry(1.05, 0.2, 0.08),
+    new THREE.BoxGeometry(1.12, 0.22, 0.08),
     new THREE.MeshBasicMaterial({ color: 0xfde047 })
   );
-  led.position.set(0, 1.52, 1.85);
+  led.position.set(0, 1.56, 2.02);
   group.add(led);
 
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
+  const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 12);
   wheelGeo.rotateZ(Math.PI / 2);
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
-  for (const [wx, wz] of [[-0.68, 1.15], [0.68, 1.15], [-0.68, -1.15], [0.68, -1.15]] as Array<[number, number]>) {
+  for (const [wx, wz] of [[-0.72, 1.25], [0.72, 1.25], [-0.72, -1.25], [0.72, -1.25]] as Array<[number, number]>) {
     const w = new THREE.Mesh(wheelGeo, wheelMat);
-    w.position.set(wx, 0.32, wz);
+    w.position.set(wx, 0.35, wz);
     group.add(w);
   }
 
   const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-  const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), hlMat);
-  hlL.position.set(-0.46, 0.56, 1.94);
+  const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.08), hlMat);
+  hlL.position.set(-0.48, 0.58, 2.1);
   const hlR = hlL.clone();
-  hlR.position.x = 0.46;
+  hlR.position.x = 0.48;
   group.add(hlL, hlR);
 
-  const brakeMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
-  const bl = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.08), brakeMat);
-  bl.position.set(0, 0.56, -1.94);
+  const brakeMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+  const bl = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.18, 0.08), brakeMat);
+  bl.position.set(0, 0.58, -2.1);
   group.add(bl);
 
   const labelSprite = createLabelSprite(
-    `${regPlate} · ${routeBadge}`,
-    'rgba(153, 27, 27, 0.94)',
-    '#FDE047',
-    '#FFFFFF',
-    10.4,
-    2.25
+    `${routeBadge} · ${regPlate}`,
+    'rgba(15, 23, 42, 0.9)',
+    '#60A5FA',
+    '#F8FAFC',
+    9.2,
+    2.0
   );
-  labelSprite.position.set(0, 3.85, 0);
+  labelSprite.position.set(0, 3.8, 0);
   labelSprite.userData.busId = busId;
   group.add(labelSprite);
-  // Larger, clearly visible KSRTC / Smart City bus scaled cleanly to the expanded 23.5m arterial carriageway
-  group.scale.setScalar(0.96);
+  // Modestly enlarged, crystal-clear blue city bus matching the reference screenshot
+  group.scale.setScalar(1.24);
 
   return { group, bodyMat, brakeMat };
 }
@@ -941,7 +1157,7 @@ function createDetailed3DAmbulance(
   tag.userData.ambulanceId = ambulanceId;
   group.add(tag);
   // Crisp enlarged 108 ambulance clearly visible from aerial & street camera angles
-  group.scale.setScalar(0.92);
+  group.scale.setScalar(1.26);
 
   return { group, redSirenMat, blueSirenMat, spotConeMat, spotOrbMat, spotPoolMat };
 }
@@ -963,12 +1179,12 @@ function createDetailed3DWasteVehicle(
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.34 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.16, metalness: 0.72 });
   const chassisMat = new THREE.MeshStandardMaterial({
-    color: isTipper ? 0x16a34a : 0xea580c,
-    roughness: 0.38,
+    color: isTipper ? 0x10b981 : 0x0284c7,
+    roughness: 0.34,
   });
-  const wetBinMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.4 });
-  const dryBinMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
-  const beaconMat = new THREE.MeshBasicMaterial({ color: isTipper ? 0xfacc15 : 0xf97316 });
+  const wetBinMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.38 });
+  const dryBinMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.38 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: isTipper ? 0x34d399 : 0x38bdf8 });
 
   if (isTipper) {
     // Compact Indian Municipal Auto-Tipper cab + twin Wet/Dry segregated hopper bins
@@ -1030,18 +1246,18 @@ function createDetailed3DWasteVehicle(
   }
 
   const tag = createLabelSprite(
-    isTipper ? `SWM ${regPlate} · DOOR` : `COMP ${regPlate} · BULK`,
-    isTipper ? 'rgba(22, 163, 74, 0.95)' : 'rgba(194, 65, 12, 0.95)',
-    isTipper ? '#DCFCE7' : '#FFEDD5',
+    isTipper ? `TIPPER ${regPlate}` : `COMPACTOR ${regPlate}`,
+    isTipper ? 'rgba(5, 150, 105, 0.96)' : 'rgba(2, 132, 199, 0.96)',
+    isTipper ? '#D1FAE5' : '#E0F2FE',
     '#FFFFFF',
-    9.4,
-    1.95
+    10.2,
+    2.2
   );
-  tag.position.set(0, 3.4, 0);
+  tag.position.set(0, 4.1, 0);
   tag.userData.wasteVehicleId = vehicleId;
   group.add(tag);
 
-  group.scale.setScalar(isTipper ? 0.62 : 0.66);
+  group.scale.setScalar(isTipper ? 1.24 : 1.32);
   return { group, beaconMat };
 }
 
@@ -1115,8 +1331,8 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
     try {
       const initW = Math.max(1, container.clientWidth || window.innerWidth);
       const initH = Math.max(1, container.clientHeight || window.innerHeight);
-      const maxAniso = renderer.capabilities.getMaxAnisotropy();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+      const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       renderer.setSize(initW, initH);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.06;
@@ -1135,7 +1351,7 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
       controls.enableRotate = true;
-      controls.enableZoom = true;
+      controls.enableZoom = propsRef.current.allowWheelZoom ?? true;
       controls.enablePan = true;
       controls.screenSpacePanning = false;
       controls.zoomSpeed = 1.45;
@@ -1783,10 +1999,23 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           grp.add(logoSprite);
         }
 
+        // Crisp Red '+' Teardrop Hospital Pin + Live Distance Badge matching the reference 3D City View
+        const distFromOriginKm = lmEntry
+          ? `${(haversineMeters(DAVANGERE_CENTER, lmEntry.coordinate) / 1000).toFixed(1)} km`
+          : '2.1 km';
+        const shortHospTitle =
+          landmarkId === 'fly-hospitals'
+            ? 'District Hospital'
+            : landmarkId === 'fly-bapujihospital'
+            ? 'Bapuji Hospital'
+            : 'SSIMS Hospital';
+        const hospPin = createHospitalDistancePinSprite(shortHospTitle, distFromOriginKm, landmarkId);
+        hospPin.position.set(0, 10.6, 0);
+        grp.add(hospPin);
+
         tagLandmarkInteractive(grp, landmarkId);
         scene.add(grp);
         hospitalGroups.push(grp);
-        attachLandmarkLabel(landmarkId, `✚ ${label}`, 'rgba(13, 16, 20, 0.94)', '#E5484D', pos, 4.2, 15, 2.5);
       };
 
       buildCampusHospital('fly-hospitals', 'CG (Chigateri) Hospital', 0x0f766e);
@@ -2453,6 +2682,53 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       wasteBeaconGrp.visible = false;
       scene.add(wasteBeaconGrp);
 
+      // Glowing Emerald 3D Waste Collection Route Lines along Ward Streets
+      const wasteRoutesGrp = new THREE.Group();
+      for (const seed of DAVANGERE_WASTE_FLEET_SEEDS) {
+        if (seed.routeCoordinates.length < 2) continue;
+        const pts3d = seed.routeCoordinates.map((c) => {
+          const p2 = projectLngLat2D(c);
+          return new THREE.Vector3(p2.x, 0.42, p2.z);
+        });
+        const geo = new THREE.BufferGeometry().setFromPoints(pts3d);
+        const mat = new THREE.LineBasicMaterial({
+          color: seed.role === 'door_to_door_tipper' ? 0x10b981 : 0x0ea5e9,
+          transparent: true,
+          opacity: 0.92,
+        });
+        wasteRoutesGrp.add(new THREE.Line(geo, mat));
+      }
+      wasteRoutesGrp.visible = false;
+      scene.add(wasteRoutesGrp);
+
+      // Interactive 3D Dropped Defect Pin (for CityPulse Exact Pin Drop)
+      const droppedPinGrp = new THREE.Group();
+      const droppedStem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.08, 3.4, 12),
+        new THREE.MeshBasicMaterial({ color: 0x0f766e })
+      );
+      droppedStem.position.y = 1.7;
+      const droppedHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.85, 18, 18),
+        new THREE.MeshBasicMaterial({ color: 0x14b8a6 })
+      );
+      droppedHead.position.y = 3.7;
+      const droppedRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.4, 2.5, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0x14b8a6,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+        })
+      );
+      droppedRing.rotation.x = -Math.PI / 2;
+      droppedRing.position.y = 0.25;
+      droppedPinGrp.add(droppedStem, droppedHead, droppedRing);
+      droppedPinGrp.visible = false;
+      scene.add(droppedPinGrp);
+
       // Pulsing 3D BESCOM Power / Internet Maintenance Outage Zone Halo
       const outageBeaconGrp = new THREE.Group();
       const outageRingMat = new THREE.MeshBasicMaterial({
@@ -2510,24 +2786,140 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       }
       let wasCinematicOrbit = false;
 
-      // Live Home / Desired Place Proximity Notification Radar Ring & Pin in 3D
+      // 26 Real Architectural 3D Davangere Bus Shelters + Blue Teardrop Bus Pins (NO color blocks!)
+      const busStopsGroup = new THREE.Group();
+      const busStopPins: Array<{ id: string; pin: THREE.Sprite; baseY: number; phase: number }> = [];
+      for (let si = 0; si < BUS_STOP_PASSPORTS.length; si += 1) {
+        const stop = BUS_STOP_PASSPORTS[si]!;
+        const w = projectToWorld(stop.coordinate);
+        const safe = keepPointOutsideLakes({ x: w.x, z: w.z }, waterPolys2D, 1.4);
+        const shelter = create3DBusStopShelter(stop.id, stop.name);
+        shelter.group.position.set(safe.x, 0.04, safe.z);
+        busStopsGroup.add(shelter.group);
+        busStopPins.push({ id: stop.id, pin: shelter.pin, baseY: 4.9, phase: si * 0.45 });
+      }
+      scene.add(busStopsGroup);
+
+      // Lush Instanced 3D Broadleaf Trees around Davangere avenues, parks & Kundavada Lake (strictly road/lake cleared!)
+      const treeTrunkMatrices: THREE.Matrix4[] = [];
+      const treeCrownMatrices: THREE.Matrix4[] = [];
+      const treeDummy = new THREE.Object3D();
+      for (let ti = 0; ti < 240; ti += 1) {
+        const angle = ti * 2.39996;
+        const rad = 14 + Math.sqrt(ti) * 10.5;
+        const tx = 6 + Math.cos(angle) * rad;
+        const tz = -22 + Math.sin(angle) * rad;
+        if (!clearanceIndex.isClearOfCorridors(tx, tz, 1.4, 2.2)) continue;
+        const safePt = keepPointOutsideLakes({ x: tx, z: tz }, waterPolys2D, 2.6);
+        if (Math.hypot(safePt.x - tx, safePt.z - tz) > 0.3) continue;
+        const sc = 0.72 + ((ti * 37) % 10) * 0.055;
+        treeDummy.position.set(tx, 0.65 * sc, tz);
+        treeDummy.scale.set(sc, sc, sc);
+        treeDummy.rotation.set(0, angle, 0);
+        treeDummy.updateMatrix();
+        treeTrunkMatrices.push(treeDummy.matrix.clone());
+
+        treeDummy.position.set(tx, 1.85 * sc, tz);
+        treeDummy.scale.set(sc * 1.15, sc * 0.92, sc * 1.15);
+        treeDummy.updateMatrix();
+        treeCrownMatrices.push(treeDummy.matrix.clone());
+      }
+      if (treeTrunkMatrices.length > 0) {
+        const trunkInst = new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(0.14, 0.22, 1.3, 6),
+          new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.92 }),
+          treeTrunkMatrices.length
+        );
+        const crownInst = new THREE.InstancedMesh(
+          new THREE.DodecahedronGeometry(1.1, 1),
+          new THREE.MeshStandardMaterial({ color: 0x2d6a3e, roughness: 0.84 }),
+          treeCrownMatrices.length
+        );
+        for (let i = 0; i < treeTrunkMatrices.length; i += 1) {
+          trunkInst.setMatrixAt(i, treeTrunkMatrices[i]!);
+          crownInst.setMatrixAt(i, treeCrownMatrices[i]!);
+        }
+        trunkInst.instanceMatrix.needsUpdate = true;
+        crownInst.instanceMatrix.needsUpdate = true;
+        scene.add(trunkInst, crownInst);
+      }
+
+      // Dedicated CityPulse Orange 3D Road-Defect Pins (shown ONLY in CityPulse Roads mode!)
+      const roadDefectGroup = new THREE.Group();
+      const buildRoadDefectMarkers = () => {
+        while (roadDefectGroup.children.length > 0) {
+          roadDefectGroup.remove(roadDefectGroup.children[0]!);
+        }
+        const pins = propsRef.current.roadDefectPins ?? [];
+        for (const pin of pins) {
+          const pw = projectToWorld(pin.coordinate);
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(1.05, 2.8, 12),
+            new THREE.MeshStandardMaterial({
+              color: pin.isCritical ? 0xef4444 : 0xea580c,
+              emissive: pin.isCritical ? 0x991b1b : 0x9a3412,
+              emissiveIntensity: 0.4,
+            })
+          );
+          cone.rotation.x = Math.PI;
+          cone.position.set(pw.x, 2.4, pw.z);
+          const halo = new THREE.Mesh(
+            new THREE.RingGeometry(1.4, 2.1, 24),
+            new THREE.MeshBasicMaterial({
+              color: pin.isCritical ? 0xef4444 : 0xf97316,
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.78,
+              depthWrite: false,
+            })
+          );
+          halo.rotation.x = -Math.PI / 2;
+          halo.position.set(pw.x, 0.25, pw.z);
+          const lbl = createLabelSprite(
+            pin.title.length > 26 ? `${pin.title.slice(0, 24)}…` : pin.title,
+            'rgba(124, 45, 18, 0.94)',
+            '#FB923C',
+            '#FFFFFF',
+            12.0,
+            2.2
+          );
+          lbl.position.set(pw.x, 5.6, pw.z);
+          roadDefectGroup.add(cone, halo, lbl);
+        }
+      };
+      buildRoadDefectMarkers();
+      scene.add(roadDefectGroup);
+
+      // Glowing Blue Teardrop User / Home Location Pin + Concentric Cyan/Blue Radar Rings (matching reference image!)
       const homeWatchGrp = new THREE.Group();
       const homeRadiusRingMat = new THREE.MeshBasicMaterial({
-        color: 0x34d399,
+        color: 0x38bdf8,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.78,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const homeRadiusRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.0, 64), homeRadiusRingMat);
+      const homeRadiusRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.0, 64), homeRadiusRingMat);
       homeRadiusRing.rotation.x = -Math.PI / 2;
       homeRadiusRing.position.y = 0.28;
       homeRadiusRing.renderOrder = 16;
 
-      const homeRadiusFillMat = new THREE.MeshBasicMaterial({
-        color: 0x10b981,
+      const homeInnerRingMat = new THREE.MeshBasicMaterial({
+        color: 0x60a5fa,
         transparent: true,
-        opacity: 0.11,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const homeInnerRing = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.2, 48), homeInnerRingMat);
+      homeInnerRing.rotation.x = -Math.PI / 2;
+      homeInnerRing.position.y = 0.34;
+      homeInnerRing.renderOrder = 17;
+
+      const homeRadiusFillMat = new THREE.MeshBasicMaterial({
+        color: 0x2563eb,
+        transparent: true,
+        opacity: 0.14,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -2536,27 +2928,40 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       homeRadiusFill.position.y = 0.24;
       homeRadiusFill.renderOrder = 15;
 
-      const homePinPillar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.45, 7.5, 14),
-        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 })
+      // Crisp Blue Teardrop Location Pin Canvas Sprite
+      const bluePinCanvas = document.createElement('canvas');
+      bluePinCanvas.width = 256;
+      bluePinCanvas.height = 256;
+      const bctx = bluePinCanvas.getContext('2d')!;
+      bctx.beginPath();
+      bctx.moveTo(128, 236);
+      bctx.bezierCurveTo(88, 178, 52, 134, 52, 92);
+      bctx.arc(128, 92, 76, Math.PI, 0, false);
+      bctx.bezierCurveTo(204, 134, 168, 178, 128, 236);
+      bctx.closePath();
+      const bGrad = bctx.createLinearGradient(128, 16, 128, 236);
+      bGrad.addColorStop(0, '#60A5FA');
+      bGrad.addColorStop(1, '#1D4ED8');
+      bctx.fillStyle = bGrad;
+      bctx.fill();
+      bctx.lineWidth = 10;
+      bctx.strokeStyle = '#FFFFFF';
+      bctx.stroke();
+      bctx.beginPath();
+      bctx.arc(128, 92, 28, 0, Math.PI * 2);
+      bctx.fillStyle = '#FFFFFF';
+      bctx.fill();
+      const bluePinTex = new THREE.CanvasTexture(bluePinCanvas);
+      bluePinTex.colorSpace = THREE.SRGBColorSpace;
+      const homePinOrb = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: bluePinTex, transparent: true, depthTest: false })
       );
-      homePinPillar.position.y = 3.85;
-      const homePinOrb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.85, 16, 14),
-        new THREE.MeshBasicMaterial({ color: 0xfde047 })
-      );
-      homePinOrb.position.y = 8.0;
-      const homePinLabel = createLabelSprite(
-        'HOME / ALERT ZONE',
-        'rgba(6, 78, 59, 0.94)',
-        '#34D399',
-        '#FFFFFF',
-        12.5,
-        2.4
-      );
-      homePinLabel.position.set(0, 11.4, 0);
-      homeWatchGrp.add(homeRadiusFill, homeRadiusRing, homePinPillar, homePinOrb, homePinLabel);
-      homeWatchGrp.visible = false;
+      homePinOrb.scale.set(6.4, 6.4, 1);
+      homePinOrb.position.set(0, 4.8, 0);
+      homePinOrb.renderOrder = 26;
+
+      homeWatchGrp.add(homeRadiusFill, homeRadiusRing, homeInnerRing, homePinOrb);
+      homeWatchGrp.visible = true;
       scene.add(homeWatchGrp);
 
       // CONSTANT Indian Left-Hand Traffic lane offset (-0.60 units = 6.0m inside 23.5m expanded two-lane arterial!)
@@ -2670,6 +3075,18 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
+
+        // Pin Drop Mode: click anywhere on the 3D terrain to return exact [lng, lat]
+        if (propsRef.current.dropPinMode && propsRef.current.onMapClickCoordinate) {
+          const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+          const hitPt = new THREE.Vector3();
+          if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
+            const coord = unproject2DToLngLat(hitPt.x, hitPt.z);
+            propsRef.current.onMapClickCoordinate(coord);
+            return;
+          }
+        }
+
         const isChainVisible = (obj: THREE.Object3D | null): boolean => {
           let cur: THREE.Object3D | null = obj;
           while (cur) {
@@ -2696,6 +3113,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             propsRef.current.onSelectBus(busId);
             return;
           }
+          const busStopId = hit.object.userData?.busStopId as string | undefined;
+          if (busStopId) {
+            propsRef.current.onSelectBusStop?.(busStopId);
+            return;
+          }
           const lmId = hit.object.userData?.landmarkId as string | undefined;
           if (lmId) {
             propsRef.current.onSelectLandmark?.(lmId);
@@ -2708,16 +3130,44 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
 
       const onResize = () => {
         if (!container) return;
-        const rw = Math.max(1, container.clientWidth || window.innerWidth);
-        const rh = Math.max(1, container.clientHeight || window.innerHeight);
+        const rw = container.clientWidth;
+        const rh = container.clientHeight;
+        if (rw < 2 || rh < 2) return;
         camera.aspect = rw / rh;
         camera.updateProjectionMatrix();
         renderer.setSize(rw, rh);
       };
       window.addEventListener('resize', onResize);
+      let resizeObserver: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => onResize());
+        resizeObserver.observe(container);
+      }
 
       let rafId = 0;
+      let renderedFrames = 0;
+      let isInViewport = true;
+      const intersectionObserver =
+        typeof IntersectionObserver !== 'undefined'
+          ? new IntersectionObserver(
+              (entries) => {
+                isInViewport = entries[0]?.isIntersecting ?? true;
+              },
+              { rootMargin: '120px' }
+            )
+          : null;
+      intersectionObserver?.observe(container);
       let lastTime = performance.now();
+      let lastRenderMs = 0;
+      let lastAmbEmitMs = 0;
+      let lastCamEmitBearing = -999;
+      let interactionBoostUntil = performance.now() + 1800;
+      const boostFps = () => {
+        interactionBoostUntil = performance.now() + 1500;
+      };
+      renderer.domElement.addEventListener('pointerdown', boostFps, { passive: true });
+      renderer.domElement.addEventListener('wheel', boostFps, { passive: true });
+      renderer.domElement.addEventListener('touchstart', boostFps, { passive: true });
       let clockSec = 0;
       let simAccumSec = 0;
       const FIXED_SIM_DT = 1 / 60;
@@ -2730,6 +3180,9 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       let lastFocusSeq = 0;
       let lastResetNorthSeq = propsRef.current.resetNorthSeq ?? 0;
       let lastTopDownSeq = propsRef.current.topDownViewSeq ?? 0;
+      let lastZoomInSeq = propsRef.current.zoomInSeq ?? 0;
+      let lastZoomOutSeq = propsRef.current.zoomOutSeq ?? 0;
+      let lastDefectCount = (propsRef.current.roadDefectPins ?? []).length;
       let lastViewMode: SimViewMode = propsRef.current.viewMode;
       let lastLocSeq = propsRef.current.userLocation.seq;
       let streetStandPos = projectToWorld([75.9212, 14.4633]);
@@ -2737,6 +3190,27 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       const animate = (now: number) => {
         rafId = requestAnimationFrame(animate);
         try {
+          // Keep enableZoom synced with embedded vs full-screen mode so page scrolling never gets hijacked
+          controls.enableZoom = propsRef.current.allowWheelZoom ?? true;
+          // Render initial frames immediately so embedded viewports are never blank, then pause off-screen
+          if (
+            document.hidden ||
+            (renderedFrames >= 4 && !isInViewport) ||
+            !container ||
+            container.clientWidth < 4 ||
+            container.clientHeight < 4
+          ) {
+            lastTime = now;
+            return;
+          }
+          renderedFrames += 1;
+          // Smooth 60fps during direct 3D interaction/flights; calm 24fps while user reads/scrolls panels
+          const isFlying = Boolean(camFlightRef.current && camFlightRef.current.frames > 0);
+          const isBoosted = now < interactionBoostUntil || isFlying;
+          if (!isBoosted && now - lastRenderMs < 42) {
+            return;
+          }
+          lastRenderMs = now;
           const dt = Math.min(0.05, (now - lastTime) / 1000);
           lastTime = now;
           fpsFrames += 1;
@@ -2777,6 +3251,21 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           if ((p.topDownViewSeq ?? 0) !== lastTopDownSeq) {
             lastTopDownSeq = p.topDownViewSeq ?? 0;
             camApiRef.current?.enterTopDown();
+          }
+
+          if ((p.zoomInSeq ?? 0) !== lastZoomInSeq) {
+            lastZoomInSeq = p.zoomInSeq ?? 0;
+            camApiRef.current?.zoom(0.75);
+          }
+
+          if ((p.zoomOutSeq ?? 0) !== lastZoomOutSeq) {
+            lastZoomOutSeq = p.zoomOutSeq ?? 0;
+            camApiRef.current?.zoom(1.32);
+          }
+
+          if ((p.roadDefectPins?.length ?? 0) !== lastDefectCount) {
+            lastDefectCount = p.roadDefectPins?.length ?? 0;
+            buildRoadDefectMarkers();
           }
 
           if (p.viewMode !== lastViewMode) {
@@ -3192,6 +3681,18 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           for (const bus of simBuses) bus.mesh.group.visible = showBusesLayer;
           for (const amb of simAmbulances) amb.mesh.group.visible = showAmbLayer;
           for (const hg of hospitalGroups) hg.visible = showHospLayer;
+          const showBusStopsLayer = p.showBusStops ?? showBusesLayer;
+          busStopsGroup.visible = showBusStopsLayer;
+          if (showBusStopsLayer) {
+            for (const bp of busStopPins) {
+              const isSelectedStop = bp.id === p.selectedBusStopId;
+              const bob = Math.sin(now * 0.004 + bp.phase) * (isSelectedStop ? 0.55 : 0.22);
+              bp.pin.position.y = bp.baseY + bob;
+              const sc = isSelectedStop ? 7.2 : 5.2;
+              bp.pin.scale.set(sc, sc, 1);
+            }
+          }
+          roadDefectGroup.visible = Boolean(p.showRoadDefects);
 
           const selAmb = simAmbulances.find((a) => a.unit.id === p.selectedAmbulanceId);
           if (selAmb && showAmbLayer) {
@@ -3248,7 +3749,17 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             }
           }
 
-          // Selected Waste Vehicle pulsing lime-green locator ring
+          // Selected Waste Vehicle pulsing lime-green locator ring & Waste Routes visibility
+          wasteRoutesGrp.visible = showWasteLayer;
+          if (p.droppedPinCoord) {
+            const dp = projectLngLat2D(p.droppedPinCoord);
+            droppedPinGrp.visible = true;
+            droppedPinGrp.position.set(dp.x, 0.15, dp.z);
+            const dPulse = 1.0 + Math.sin(now * 0.008) * 0.22;
+            droppedRing.scale.set(dPulse, dPulse, 1);
+          } else {
+            droppedPinGrp.visible = false;
+          }
           const selWasteEntry = p.selectedWasteVehicleId
             ? simWasteVehicles.get(p.selectedWasteVehicleId)
             : undefined;
@@ -3279,19 +3790,24 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             outageBeaconGrp.visible = false;
           }
 
-          // Live Home / Desired Place 3D Proximity Radar Zone
-          if (p.watchPlace) {
-            const wpWorld = projectToWorld(p.watchPlace.coordinate);
-            const radiusUnits = Math.max(8, p.watchPlace.radiusMeters / WORLD_METERS_PER_UNIT);
-            homeWatchGrp.visible = true;
-            homeWatchGrp.position.set(wpWorld.x, 0, wpWorld.z);
-            const rPulse = 1.0 + Math.sin(now * 0.004) * 0.04;
-            homeRadiusRing.scale.set(radiusUnits * rPulse, radiusUnits * rPulse, 1);
-            homeRadiusFill.scale.set(radiusUnits, radiusUnits, 1);
-            homePinOrb.position.y = 8.0 + Math.sin(now * 0.005) * 0.65;
-          } else {
-            homeWatchGrp.visible = false;
-          }
+          // Live Glowing Blue User / Home Location Pin + Expanding Concentric Radar Rings
+          const activePinCoord = p.watchPlace?.coordinate ?? p.userLocation.coordinate;
+          const wpWorld = projectToWorld(activePinCoord);
+          const radiusUnits = Math.max(
+            6,
+            (p.watchPlace?.radiusMeters ?? 450) / WORLD_METERS_PER_UNIT
+          );
+          homeWatchGrp.visible = true;
+          homeWatchGrp.position.set(wpWorld.x, 0, wpWorld.z);
+          const rPulse = 1.0 + Math.sin(now * 0.004) * 0.05;
+          homeRadiusRing.scale.set(radiusUnits * rPulse, radiusUnits * rPulse, 1);
+          homeRadiusRing.visible = Boolean(p.watchPlace);
+          homeRadiusFill.scale.set(radiusUnits, radiusUnits, 1);
+          homeRadiusFill.visible = Boolean(p.watchPlace);
+          const innerWave = 1.0 + ((now * 0.0012) % 1) * 2.2;
+          homeInnerRing.scale.set(innerWave, innerWave, 1);
+          homeInnerRingMat.opacity = Math.max(0.05, (1 - ((now * 0.0012) % 1)) * 0.85);
+          homePinOrb.position.y = 4.8 + Math.sin(now * 0.0045) * 0.45;
 
           // Subtle 3D Civic Radar Pulse Rings breathing across Davangere's key civic hubs
           for (const hub of civicPulseHubs) {
@@ -3348,10 +3864,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
           controls.update();
           renderer.render(scene, camera);
 
-          if (now - lastEmit > 420) {
+          if (now - lastEmit > 900) {
             lastEmit = now;
 
-            if (p.onAmbulancePositionsUpdate) {
+            if (p.onAmbulancePositionsUpdate && now - lastAmbEmitMs > 4000) {
+              lastAmbEmitMs = now;
               const liveAmbCoords: Record<string, LngLat> = {};
               for (const amb of simAmbulances) {
                 liveAmbCoords[amb.unit.id] = unproject2DToLngLat(
@@ -3398,12 +3915,15 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
               const lookZ = controls.target.z - camera.position.z;
               const bearingRad = Math.atan2(lookX, -lookZ);
               const bearingDeg = ((bearingRad * 180) / Math.PI + 360) % 360;
-              p.onCameraTelemetry({
-                coordinate: unproject2DToLngLat(controls.target.x, controls.target.z),
-                bearingDeg,
-                altitudeMeters: Math.max(20, Math.round(camera.position.y * WORLD_METERS_PER_UNIT)),
-                fps: currentFps,
-              });
+              if (Math.abs(bearingDeg - lastCamEmitBearing) >= 2) {
+                lastCamEmitBearing = bearingDeg;
+                p.onCameraTelemetry({
+                  coordinate: unproject2DToLngLat(controls.target.x, controls.target.z),
+                  bearingDeg,
+                  altitudeMeters: Math.max(20, Math.round(camera.position.y * WORLD_METERS_PER_UNIT)),
+                  fps: currentFps,
+                });
+              }
             }
 
             p.onTelemetryUpdate(
@@ -3437,8 +3957,13 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         }
         controls.removeEventListener('start', onControlStart);
         window.removeEventListener('resize', onResize);
+        resizeObserver?.disconnect();
+        intersectionObserver?.disconnect();
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
+        renderer.domElement.removeEventListener('pointerdown', boostFps);
+        renderer.domElement.removeEventListener('wheel', boostFps);
+        renderer.domElement.removeEventListener('touchstart', boostFps);
 
         // Complete GPU VRAM disposal (geometries, materials, canvas/satellite textures, sprites & instanced buffers)
         const disposedGeo = new Set<THREE.BufferGeometry>();
@@ -3498,7 +4023,13 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
   }, []);
 
   return (
-    <div className="fixed inset-0 h-screen w-screen bg-[#9ecbf0]">
+    <div
+      className={
+        props.embedded
+          ? 'relative h-full w-full overflow-hidden bg-[#9ecbf0]'
+          : 'fixed inset-0 h-screen w-screen bg-[#9ecbf0]'
+      }
+    >
       {webglError ? (
         <div className="flex h-full w-full items-center justify-center bg-[#090D16] p-6 text-center text-slate-200">
           <div className="max-w-md rounded-2xl border border-amber-400/40 bg-slate-900/90 p-5 space-y-2">
@@ -3517,8 +4048,8 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         />
       )}
 
-      {/* Sleek Monochrome Studio 360° Rotate & Smooth Zoom Controls (Cleanly above GIS Cartography Bar!) */}
-      {!webglError && (
+      {/* Sleek Monochrome Studio 360° Rotate & Smooth Zoom Controls (hidden in Minimal Reference-Image HUD mode) */}
+      {!webglError && !props.minimalHud && (
         <div className="studio-pill fixed right-3 bottom-32 z-20 flex flex-col gap-1 rounded-[15px] p-1.5 text-[#F2F4F6] sm:bottom-36">
           <button
             type="button"

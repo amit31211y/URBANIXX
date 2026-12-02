@@ -200,7 +200,7 @@ describe('CITYPULSE Outcome Engine, Indian Road AI & 120m Spatial Duplicate Guar
     expect(csvText).toContain('rep-cag-mcc-footpath');
 
     const [repRes, wasteRes, utilRes] = await Promise.all([
-      getReportsApi(),
+      getReportsApi(new Request('http://localhost/api/reports')),
       getWasteApi(),
       getUtilitiesApi(),
     ]);

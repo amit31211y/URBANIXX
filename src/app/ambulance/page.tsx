@@ -253,7 +253,7 @@ export default function AmbulancePortalPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search ambulance plate, hospital, or area (BIET, SSIMS, CG)..."
-                  className="h-9 w-full rounded-xl border border-white/15 bg-slate-900 pl-9 pr-3 text-xs text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none"
+                  className="h-9 w-full rounded-xl border border-white/15 bg-slate-900 pl-9 pr-3 text-xs text-white placeholder:text-slate-400 focus:border-cyan-400 focus-visible:outline-2 focus-visible:outline-[#0d7480]"
                 />
               </div>
               <div className="flex rounded-xl bg-slate-900 p-1 border border-white/10">

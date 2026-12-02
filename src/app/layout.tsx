@@ -1,33 +1,26 @@
 import type { Metadata } from 'next';
 import {
-  IBM_Plex_Mono,
-  IBM_Plex_Sans,
-  Inter,
+  Geist,
+  Geist_Mono,
   Noto_Sans_Devanagari,
   Noto_Sans_Kannada,
 } from 'next/font/google';
 import { LocaleProvider } from '@/i18n/LocaleContext';
+import { ThemeProvider } from '@/i18n/ThemeContext';
 import './globals.css';
 
-const inter = Inter({
+const geist = Geist({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   display: 'swap',
-  variable: '--font-sans-ui',
+  variable: '--font-geist',
 });
 
-const ibmPlexSans = IBM_Plex_Sans({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  display: 'swap',
-  variable: '--font-editorial',
-});
-
-const ibmPlexMono = IBM_Plex_Mono({
+const geistMono = Geist_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   display: 'swap',
-  variable: '--font-mono-ui',
+  variable: '--font-geist-mono',
 });
 
 const notoKannada = Noto_Sans_Kannada({
@@ -45,9 +38,22 @@ const notoDevanagari = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
-  title: 'DAVANGERE ONE — Geospatial Civic Intelligence & 3D City Operations',
+  metadataBase: new URL('http://localhost:3000'),
+  title: 'URBANIX — Davangere Civic Operations & Geospatial Platform',
   description:
-    'Know Davangere. Fix what breaks. Prove the impact. CAG-backed 3D digital twin, Indian Road AI, CityPulse Repair Memory, Waste Radar, Bus Radar, 108 Ambulance & BESCOM Outage Hub.',
+    'Live 3D/2D geospatial command centre for Davangere: road repair memory, authentic KPPP contractor accountability, 36-ward city bus tracker, zero-typing 108 emergency triage, and morning waste tipper radar.',
+  openGraph: {
+    type: 'website',
+    title: 'URBANIX — Davangere Civic Operations & Geospatial Platform',
+    description:
+      'Road repair memory, authentic contractor leaderboard, city bus tracking, zero-typing 108 triage, and morning waste collection alerts across 36 Davangere wards.',
+    images: ['/real-media/roadtrace/pb-road-after.jpg'],
+  },
+  icons: {
+    icon: '/favicon.png',
+    shortcut: '/favicon.png',
+    apple: '/favicon.png',
+  },
 };
 
 export default function RootLayout({
@@ -58,10 +64,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable} ${notoKannada.variable} ${notoDevanagari.variable}`}
+      data-theme="light"
+      className={`${geist.variable} ${geistMono.variable} ${notoKannada.variable} ${notoDevanagari.variable}`}
+      suppressHydrationWarning
     >
-      <body className="min-h-screen w-full overflow-x-hidden bg-[#090A0B] text-[#F2F4F6] antialiased selection:bg-[#22C58B]/25 selection:text-white">
-        <LocaleProvider>{children}</LocaleProvider>
+      <body className="min-h-screen w-full overflow-x-hidden antialiased selection:bg-[#0d7480]/20">
+        <ThemeProvider>
+          <LocaleProvider>{children}</LocaleProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -241,7 +241,7 @@ export function SwaramVoiceNavigator({
               value={commandDraft}
               onChange={(e) => setCommandDraft(e.target.value)}
               placeholder='Try "District Stadium" or "Street View Glass House"'
-              className="h-8 flex-1 rounded-xl border border-white/15 bg-black/50 px-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-emerald-400/50 focus:outline-none"
+              className="h-8 flex-1 rounded-xl border border-white/15 bg-black/50 px-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-emerald-400/50 focus-visible:outline-2 focus-visible:outline-[#0d7480]"
             />
             <button
               type="submit"

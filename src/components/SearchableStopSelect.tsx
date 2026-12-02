@@ -77,7 +77,7 @@ export function SearchableStopSelect({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={placeholder}
-              className="h-8 w-full rounded-lg border border-white/15 bg-slate-950 pl-8 pr-7 text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none"
+              className="h-8 w-full rounded-lg border border-white/15 bg-slate-950 pl-8 pr-7 text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-400 focus-visible:outline-2 focus-visible:outline-[#0d7480]"
             />
             {query && (
               <button

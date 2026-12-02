@@ -253,6 +253,12 @@ export interface CivicReport {
   overrideScore: number | null;
   overrideReason: string | null;
   confirmations: number;
+  /** Server-side voter tokens enforcing strict 1-confirmation-per-person (stripped from public API output). */
+  confirmedVoterIds?: string[];
+  /** Server-side voter tokens for repair-worked feedback (stripped from public API output). */
+  repairVoterIds?: string[];
+  /** Computed per-request flag telling the client whether the current citizen already confirmed this report. */
+  confirmedByMe?: boolean;
   followers: number;
   comments: CommunityComment[];
   repairEvidence: RepairEvidence | null;

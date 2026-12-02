@@ -623,7 +623,7 @@ export function WastePortalClient(props: WastePortalClientProps) {
                 value={wardSearch}
                 onChange={(e) => setWardSearch(e.target.value)}
                 placeholder="Find area, layout, cross, lane..."
-                className="h-7.5 w-full rounded-lg border border-white/[0.08] bg-black/50 pl-7 pr-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-emerald-400/50 focus:outline-none"
+                className="h-7.5 w-full rounded-lg border border-white/[0.08] bg-black/50 pl-7 pr-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-emerald-400/50 focus-visible:outline-2 focus-visible:outline-[#0d7480]"
               />
             </div>
             <div className="grid grid-cols-2 gap-1 lg:grid-cols-1">

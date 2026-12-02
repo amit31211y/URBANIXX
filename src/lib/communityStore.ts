@@ -90,6 +90,9 @@ export const PatchReportSchema = z.discriminatedUnion('action', [
     action: z.literal('confirm'),
   }),
   z.object({
+    action: z.literal('unconfirm'),
+  }),
+  z.object({
     action: z.literal('comment'),
     authorLabel: z.string().trim().min(2).max(60).default('Davangere Resident'),
     text: z.string().trim().min(3).max(500),
@@ -191,9 +194,18 @@ async function ensureStore(): Promise<CivicReport[]> {
   return [...SEED_DEMO_REPORTS];
 }
 
+const inMemoryConfirmedVoters = new Map<string, Set<string>>();
+
 async function saveStore(reports: CivicReport[]): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(STORE_PATH, JSON.stringify(reports, null, 2), 'utf8');
+  const tmpPath = `${STORE_PATH}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(reports, null, 2), 'utf8');
+  try {
+    await fs.rename(tmpPath, STORE_PATH);
+  } catch {
+    await fs.writeFile(STORE_PATH, JSON.stringify(reports, null, 2), 'utf8');
+    await fs.unlink(tmpPath).catch(() => {});
+  }
 }
 
 export async function listReports(): Promise<CivicReport[]> {
@@ -362,10 +374,40 @@ export async function createAuthorityLostFoundNotice(params: {
   return notice;
 }
 
-export async function patchReport(
+export interface VoterPatchContext {
+  voterId: string;
+  hadValidCookie: boolean;
+  cookielessFallbackKey: string;
+}
+
+export interface PatchReportResult {
+  report: CivicReport;
+  changed: boolean;
+  alreadyConfirmed?: boolean;
+  confirmedByMe?: boolean;
+}
+
+/** Strips server-only voter ID arrays from public API responses and computes `confirmedByMe`. */
+export function sanitizeReportForVoter(
+  report: CivicReport,
+  voter?: VoterPatchContext | null
+): CivicReport {
+  const voterIds = report.confirmedVoterIds ?? [];
+  const confirmedByMe = voter
+    ? voterIds.includes(voter.voterId) ||
+      (!voter.hadValidCookie && voterIds.includes(voter.cookielessFallbackKey))
+    : false;
+  const clone: CivicReport = { ...report, confirmedByMe };
+  delete clone.confirmedVoterIds;
+  delete clone.repairVoterIds;
+  return clone;
+}
+
+export async function patchReportWithVoter(
   id: string,
-  payload: z.infer<typeof PatchReportSchema>
-): Promise<CivicReport | null> {
+  payload: z.infer<typeof PatchReportSchema>,
+  voter?: VoterPatchContext | null
+): Promise<PatchReportResult | null> {
   const reports = await ensureStore();
   const index = reports.findIndex((r) => r.id === id);
   if (index === -1) return null;
@@ -374,9 +416,76 @@ export async function patchReport(
   const now = new Date().toISOString();
 
   if (payload.action === 'confirm') {
+    const memSet = inMemoryConfirmedVoters.get(id) ?? new Set<string>();
+    const voters = Array.isArray(target.confirmedVoterIds) ? target.confirmedVoterIds : [];
+    const combinedVoters = new Set<string>([...voters, ...memSet]);
+    const already =
+      voter !== null &&
+      voter !== undefined &&
+      (combinedVoters.has(voter.voterId) ||
+        (!voter.hadValidCookie && combinedVoters.has(voter.cookielessFallbackKey)));
+
+    if (already) {
+      return {
+        report: target,
+        changed: false,
+        alreadyConfirmed: true,
+        confirmedByMe: true,
+      };
+    }
+
     target.confirmations += 1;
+    if (voter) {
+      combinedVoters.add(voter.voterId);
+      if (!voter.hadValidCookie) {
+        combinedVoters.add(voter.cookielessFallbackKey);
+      }
+      target.confirmedVoterIds = Array.from(combinedVoters);
+      inMemoryConfirmedVoters.set(id, combinedVoters);
+    }
     target.updatedAt = now;
-  } else if (payload.action === 'comment') {
+    reports[index] = target;
+    await saveStore(reports);
+    return {
+      report: target,
+      changed: true,
+      alreadyConfirmed: false,
+      confirmedByMe: true,
+    };
+  }
+
+  if (payload.action === 'unconfirm') {
+    const memSet = inMemoryConfirmedVoters.get(id) ?? new Set<string>();
+    const voters = Array.isArray(target.confirmedVoterIds) ? target.confirmedVoterIds : [];
+    const combinedVoters = new Set<string>([...voters, ...memSet]);
+    if (!voter) {
+      return { report: target, changed: false, confirmedByMe: false };
+    }
+    const hadVote =
+      combinedVoters.has(voter.voterId) ||
+      (!voter.hadValidCookie && combinedVoters.has(voter.cookielessFallbackKey));
+    if (!hadVote) {
+      return { report: target, changed: false, confirmedByMe: false };
+    }
+    combinedVoters.delete(voter.voterId);
+    if (!voter.hadValidCookie) {
+      combinedVoters.delete(voter.cookielessFallbackKey);
+    }
+    target.confirmedVoterIds = Array.from(combinedVoters);
+    inMemoryConfirmedVoters.set(id, combinedVoters);
+    target.confirmations = Math.max(0, target.confirmations - 1);
+    target.updatedAt = now;
+    reports[index] = target;
+    await saveStore(reports);
+    return {
+      report: target,
+      changed: true,
+      alreadyConfirmed: false,
+      confirmedByMe: false,
+    };
+  }
+
+  if (payload.action === 'comment') {
     target.comments.push({
       id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       authorLabel: payload.authorLabel,
@@ -416,10 +525,25 @@ export async function patchReport(
     if (!target.isDemo) target.statusLabel = 'VERIFIED';
     target.updatedAt = now;
   } else if (payload.action === 'citizen_confirm_repair') {
+    const repairVoters = Array.isArray(target.repairVoterIds) ? target.repairVoterIds : [];
+    const alreadyRepairVoted =
+      voter !== null &&
+      voter !== undefined &&
+      (repairVoters.includes(voter.voterId) ||
+        (!voter.hadValidCookie && repairVoters.includes(voter.cookielessFallbackKey)));
+
     if (payload.worked) {
       target.citizenRepairConfirmed = true;
       target.citizenRepairConfirmedAt = now;
-      target.confirmations += 1;
+      if (!alreadyRepairVoted) {
+        target.confirmations += 1;
+        if (voter) {
+          const nextRV = new Set(repairVoters);
+          nextRV.add(voter.voterId);
+          if (!voter.hadValidCookie) nextRV.add(voter.cookielessFallbackKey);
+          target.repairVoterIds = Array.from(nextRV);
+        }
+      }
       target.comments.push({
         id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         authorLabel: 'Davangere Resident (Repair Confirmed)',
@@ -462,7 +586,15 @@ export async function patchReport(
 
   reports[index] = target;
   await saveStore(reports);
-  return target;
+  return { report: target, changed: true };
+}
+
+export async function patchReport(
+  id: string,
+  payload: z.infer<typeof PatchReportSchema>
+): Promise<CivicReport | null> {
+  const res = await patchReportWithVoter(id, payload, null);
+  return res ? res.report : null;
 }
 
 /**

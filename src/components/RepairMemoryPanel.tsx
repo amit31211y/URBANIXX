@@ -459,7 +459,7 @@ export function RepairMemoryPanel({
               setActiveReportId(e.target.value);
               onSelectReport?.(e.target.value);
             }}
-            className="h-8 min-w-0 flex-1 truncate rounded-[9px] border border-white/12 bg-[#171B20] px-2 text-[11px] text-[#F2F4F6] focus:border-[#22C58B] focus:outline-none"
+            className="h-8 min-w-0 flex-1 truncate rounded-[9px] border border-white/12 bg-[#171B20] px-2 text-[11px] text-[#F2F4F6] focus:border-[#22C58B] focus-visible:outline-2 focus-visible:outline-[#0d7480]"
           >
             {civicReports.map((rep) => (
               <option key={rep.id} value={rep.id} className="bg-[#0F1113]">

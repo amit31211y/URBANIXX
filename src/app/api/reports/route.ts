@@ -5,7 +5,9 @@ import {
   createReport,
   CreateReportSchema,
   listReports,
+  sanitizeReportForVoter,
 } from '@/lib/communityStore';
+import { resolveVoterIdentity } from '@/lib/voterIdentity';
 
 const RATE_WINDOW_MS = 60_000;
 const MAX_POSTS_PER_WINDOW = 12;
@@ -23,10 +25,17 @@ function isRateLimited(clientKey: string): boolean {
   return false;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const reports = await listReports();
-    return NextResponse.json({ reports });
+    const voter = resolveVoterIdentity(request);
+    const rawReports = await listReports();
+    const reports = rawReports.map((r) => sanitizeReportForVoter(r, voter));
+    const confirmedReportIds = reports.filter((r) => r.confirmedByMe).map((r) => r.id);
+    const res = NextResponse.json({ reports, confirmedReportIds });
+    if (voter.setCookieHeader) {
+      res.headers.append('Set-Cookie', voter.setCookieHeader);
+    }
+    return res;
   } catch {
     return NextResponse.json(
       { error: 'Unable to load community reports right now. Please try again.' },

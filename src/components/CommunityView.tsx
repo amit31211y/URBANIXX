@@ -28,7 +28,19 @@ export function CommunityView({
 }: CommunityViewProps) {
   const { locale, t } = useLocale();
   const [tab, setTab] = useState<'feed' | 'report' | 'repairs'>('feed');
-  const [confirmedIds, setConfirmedIds] = useState<Set<string>>(new Set());
+  const [confirmedIds, setConfirmedIds] = useState<Set<string>>(() => {
+    const initial = new Set<string>(reports.filter((r) => r.confirmedByMe).map((r) => r.id));
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = JSON.parse(window.localStorage.getItem('urx_confirmed_reports_v1') || '[]');
+        if (Array.isArray(stored)) stored.forEach((id: string) => initial.add(id));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return initial;
+  });
+  const [busyConfirmId, setBusyConfirmId] = useState<string | null>(null);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [postingCommentId, setPostingCommentId] = useState<string | null>(null);
 
@@ -44,20 +56,43 @@ export function CommunityView({
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
 
   const handleConfirm = async (reportId: string) => {
-    if (confirmedIds.has(reportId)) return;
+    if (busyConfirmId === reportId) return;
+    const alreadyLiked = confirmedIds.has(reportId);
+    setBusyConfirmId(reportId);
     try {
       const res = await fetch(`/api/reports/${reportId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'confirm' }),
+        body: JSON.stringify({ action: alreadyLiked ? 'unconfirm' : 'confirm' }),
       });
-      const json = (await res.json()) as { report?: CivicReport };
-      if (res.ok && json.report) {
-        setConfirmedIds((prev) => new Set(prev).add(reportId));
+      const json = (await res.json()) as {
+        report?: CivicReport;
+        alreadyConfirmed?: boolean;
+        confirmedByMe?: boolean;
+      };
+      if (json.report) {
         onReportUpdated(json.report);
+      }
+      if (res.ok || res.status === 409) {
+        setConfirmedIds((prev) => {
+          const next = new Set(prev);
+          if (res.status === 409 || json.confirmedByMe) {
+            next.add(reportId);
+          } else {
+            next.delete(reportId);
+          }
+          try {
+            window.localStorage.setItem('urx_confirmed_reports_v1', JSON.stringify(Array.from(next)));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       }
     } catch {
       // Non-fatal UI feedback handled gracefully
+    } finally {
+      setBusyConfirmId(null);
     }
   };
 

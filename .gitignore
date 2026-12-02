@@ -1,9 +1,16 @@
 node_modules/
 .next/
 out/
+.env
 .env.local
 .env*.local
 coverage/
-data/community-runtime.json
-
+tsconfig.tsbuildinfo
 .agents/
+.taste-skill/
+
+# Runtime local data & admin API keys vault (never commit secrets)
+data/community-runtime.json
+data/admin-api-keys.json
+data/admin-audit-log.json
+data/roadtrace-runtime.json

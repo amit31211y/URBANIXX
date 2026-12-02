@@ -334,6 +334,18 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
     distanceMeters: number;
   } | null>(null);
   const [busyReportId, setBusyReportId] = useState<string | null>(null);
+  const [confirmedReportIds, setConfirmedReportIds] = useState<Set<string>>(() => {
+    const set = new Set<string>();
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = JSON.parse(window.localStorage.getItem('urx_confirmed_reports_v1') || '[]');
+        if (Array.isArray(stored)) stored.forEach((id: string) => set.add(id));
+      } catch {
+        // ignore
+      }
+    }
+    return set;
+  });
 
   // Lost & Found + "Found Inside Bus" Authority Notice state
   const [lfMode, setLfMode] = useState<'lost' | 'found' | 'found_in_bus'>('found_in_bus');
@@ -685,13 +697,33 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
   };
 
   const handleConfirmReport = async (id: string) => {
-    const res = await fetch(`/api/reports/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'confirm' }),
-    });
-    const json = (await res.json()) as { report?: CivicReport };
-    if (res.ok && json.report) props.onReportUpdated(json.report);
+    if (busyReportId === id) return;
+    const isAlreadyLiked = confirmedReportIds.has(id);
+    setBusyReportId(id);
+    try {
+      const res = await fetch(`/api/reports/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: isAlreadyLiked ? 'unconfirm' : 'confirm' }),
+      });
+      const json = (await res.json()) as { report?: CivicReport; confirmedByMe?: boolean };
+      if (json.report) props.onReportUpdated(json.report);
+      if (res.ok || res.status === 409) {
+        setConfirmedReportIds((prev) => {
+          const next = new Set(prev);
+          if (res.status === 409 || json.confirmedByMe) next.add(id);
+          else next.delete(id);
+          try {
+            window.localStorage.setItem('urx_confirmed_reports_v1', JSON.stringify(Array.from(next)));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+    } finally {
+      setBusyReportId(null);
+    }
   };
 
   const handleLfPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1070,7 +1102,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.hud.searchPlaceholder}
-              className="h-9 w-full rounded-[11px] border border-white/[0.08] bg-[#0B0D0F] pl-8 pr-8 text-xs text-[#F2F4F6] placeholder:text-[#67707B] focus:border-[#22C58B]/55 focus:outline-none"
+              className="h-9 w-full rounded-[11px] border border-white/[0.08] bg-[#0B0D0F] pl-8 pr-8 text-xs text-[#F2F4F6] placeholder:text-[#67707B] focus:border-[#22C58B]/55 focus-visible:outline-2 focus-visible:outline-[#0d7480]"
             />
             {searchQuery && (
               <button
@@ -1219,7 +1251,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                   value={atlasSearch}
                   onChange={(e) => setAtlasSearch(e.target.value)}
                   placeholder="Search layout, cross, lane, ward, PIN (e.g. Nijalingappa, KTJ, 577004)..."
-                  className="h-8 w-full rounded-lg border border-white/10 bg-[#0B0E0F] pl-8 pr-2.5 text-[11px] text-white placeholder:text-zinc-500 focus:border-[#34D399]/60 focus:outline-none"
+                  className="h-8 w-full rounded-lg border border-white/10 bg-[#0B0E0F] pl-8 pr-2.5 text-[11px] text-white placeholder:text-zinc-500 focus:border-[#34D399]/60 focus-visible:outline-2 focus-visible:outline-[#0d7480]"
                 />
               </div>
               <div className="flex flex-wrap gap-1">
@@ -1638,7 +1670,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                   value={conveyanceQuery}
                   onChange={(e) => setConveyanceQuery(e.target.value)}
                   placeholder="Search bus reg (KA-17-F-101), DVG-101, or stop..."
-                  className="h-8 w-full rounded-lg border border-cyan-400/35 bg-slate-950/90 pl-8 pr-7 text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-300 focus:outline-none"
+                  className="h-8 w-full rounded-lg border border-cyan-400/35 bg-slate-950/90 pl-8 pr-7 text-[11px] text-white placeholder:text-slate-400 focus:border-cyan-300 focus-visible:outline-2 focus-visible:outline-[#0d7480]"
                 />
                 {conveyanceQuery && (
                   <button
@@ -2172,7 +2204,7 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                     'stop-jayadeva'
                   }
                   onChange={(e) => props.onPickStreetStop(e.target.value)}
-                  className="mt-1 h-8 w-full rounded-[9px] border border-white/[0.1] bg-[#0B0D10] px-2 text-[11.5px] font-medium text-[#F2F4F6] focus:border-[#22C58B] focus:outline-none"
+                  className="mt-1 h-8 w-full rounded-[9px] border border-white/[0.1] bg-[#0B0D10] px-2 text-[11.5px] font-medium text-[#F2F4F6] focus:border-[#22C58B] focus-visible:outline-2 focus-visible:outline-[#0d7480]"
                 >
                   {BUS_STOP_PASSPORTS.map((s) => (
                     <option key={s.id} value={s.id} className="bg-[#0B0D10]">
@@ -3503,10 +3535,19 @@ export function HudTelemetryDrawer(props: HudTelemetryDrawerProps) {
                       </div>
                       <button
                         type="button"
+                        disabled={busyReportId === rep.id}
                         onClick={() => handleConfirmReport(rep.id)}
-                        className="inline-flex h-7 items-center gap-1 rounded-lg bg-white/10 px-2.5 text-[11px] text-slate-200 hover:bg-cyan-500/20"
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition ${
+                          confirmedReportIds.has(rep.id) || rep.confirmedByMe
+                            ? 'bg-[#0F766E] text-white'
+                            : 'bg-white/10 text-slate-200 hover:bg-cyan-500/20'
+                        }`}
                       >
-                        <ThumbsUp className="h-3 w-3 text-cyan-400" /> {t.community.confirmHelpful} ({rep.confirmations})
+                        <ThumbsUp className="h-3 w-3" />{' '}
+                        {confirmedReportIds.has(rep.id) || rep.confirmedByMe
+                          ? 'Confirmed (1/1)'
+                          : t.community.confirmHelpful}{' '}
+                        ({rep.confirmations})
                       </button>
                     </div>
                   ))}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="uxBg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B2239"/>
+      <stop offset="55%" stop-color="#0F4C5C"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="uxArc" x1="10" y1="48" x2="54" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#uxBg)"/>
+  <circle cx="32" cy="32" r="21" stroke="url(#uxArc)" stroke-width="2.4" stroke-opacity="0.85"/>
+  <!-- Smart-city skyline silhouette -->
+  <path d="M18 39V27h5v12M25 39V20h6v19M33 39V24h6v15M41 39V29h5v10" fill="#E0F2FE" fill-opacity="0.95"/>
+  <!-- Illuminated city road swoosh -->
+  <path d="M11 41C21 36 39 36 53 41" stroke="url(#uxArc)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M17 47C26 43.5 38 43.5 47 47" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-opacity="0.85"/>
+  <!-- Live civic beacon dot -->
+  <circle cx="28" cy="15" r="2.6" fill="#34D399"/>
+</svg>

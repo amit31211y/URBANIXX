@@ -1,208 +1,125 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 /* ==========================================================================
-   DAVANGERE ONE — Bespoke Studio Design System
-   Layered Obsidian-Graphite Surfaces · Precision Hairlines · Single Jade Ink
+   URBANIX — Conflict-Free Tailwind v4 Design System
+   Light: Cool White Slate (#f7f9fa / #ffffff / #1f3038 / #0d7480)
+   Dark : Obsidian Slate   (#0b1116 / #111a22 / #eef3f5 / #14b8a6)
+   Fonts: Geist + Geist Mono + Noto Sans Kannada + Noto Sans Devanagari
    ========================================================================== */
 
-:root {
-  --studio-void: #090A0B;
-  --studio-surface-1: #0F1113;
-  --studio-surface-2: #15181B;
-  --studio-surface-3: #1C2025;
-  --studio-hairline: rgba(255, 255, 255, 0.08);
-  --studio-hairline-strong: rgba(255, 255, 255, 0.14);
-  --studio-ink-primary: #F2F4F6;
-  --studio-ink-secondary: #9DA4AE;
-  --studio-ink-muted: #67707B;
-  --studio-accent: #22C58B;
-  --studio-accent-soft: rgba(34, 197, 139, 0.14);
-  --studio-danger: #E5484D;
-  --studio-warn: #E5A93B;
-}
-
 @theme inline {
-  --font-sans: var(--font-sans-ui), var(--font-kannada), var(--font-devanagari), -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: var(--font-editorial), var(--font-sans-ui), sans-serif;
-  --font-mono: var(--font-mono-ui), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-geist), var(--font-kannada), var(--font-devanagari), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: var(--font-geist), var(--font-kannada), var(--font-devanagari), sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  min-height: 100%;
-  width: 100%;
-  overflow-x: hidden;
-  background-color: var(--studio-void);
-  color: var(--studio-ink-primary);
-  font-family: var(--font-sans-ui), var(--font-kannada), var(--font-devanagari), -apple-system, BlinkMacSystemFont, sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  scroll-behavior: smooth;
+:root {
+  --p-bg: #f7f9fa;
+  --p-surface: #ecf0f2;
+  --p-card: #ffffff;
+  --p-ink: #1f3038;
+  --p-muted: #5d6b72;
+  --p-accent: #0d7480;
+  --p-accent-ink: #ffffff;
+  --p-line: rgba(31, 48, 56, 0.12);
+}
+
+html[data-theme="dark"] {
+  --p-bg: #0b1116;
+  --p-surface: #111a22;
+  --p-card: #131e27;
+  --p-ink: #eef3f5;
+  --p-muted: #99a8b0;
+  --p-accent: #14b8a6;
+  --p-accent-ink: #071314;
+  --p-line: rgba(255, 255, 255, 0.1);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--p-bg);
+    color: var(--p-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
 }
 
 html[lang="kn"] body,
 html[lang="hi"] body {
-  line-height: 1.65;
+  line-height: 1.58;
 }
 
-/* Subtle architectural coordinate mesh for editorial portals */
-.architectural-grid {
-  background-image:
-    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-/* Precision civic display font helper (IBM Plex Sans — authoritative GIS / engineering hierarchy) */
-.font-editorial {
-  font-family: var(--font-editorial), var(--font-sans-ui), sans-serif;
-  letter-spacing: -0.025em;
-  font-weight: 600;
+/* Smooth, fast, isolated pane scrolling — zero scroll chaining or page jank */
+.fast-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
 }
 
 /* Precision tabular telemetry numbers */
 .hud-mono {
-  font-family: var(--font-mono-ui), ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 
-/* Layered obsidian studio panel with subtle top specular hairline */
-.hud-glass,
-.studio-panel {
-  background: rgba(13, 15, 18, 0.88);
-  backdrop-filter: blur(24px) saturate(135%);
-  -webkit-backdrop-filter: blur(24px) saturate(135%);
-  border: 1px solid var(--studio-hairline);
-  box-shadow:
-    0 24px 60px -12px rgba(0, 0, 0, 0.72),
-    0 4px 16px -4px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.065);
+/* Active tab helper */
+.app-tab-active {
+  background: #1f3038;
+  color: #ffffff;
+}
+html[data-theme="dark"] .app-tab-active {
+  background: #14b8a6;
+  color: #071314;
 }
 
-/* Sleek floating capsule toolbar */
-.studio-pill {
-  background: rgba(13, 15, 18, 0.84);
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  box-shadow:
-    0 14px 36px -10px rgba(0, 0, 0, 0.68),
-    inset 0 1px 0 rgba(255, 255, 255, 0.075);
-}
-
-/* Quiet elevated card inside portals & drawers */
-.studio-card {
-  background: var(--studio-surface-2);
-  border: 1px solid rgba(255, 255, 255, 0.065);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
-}
-
-.studio-card:hover {
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-/* Tactile button feel across the entire suite */
-button,
-a {
-  transition-property: color, background-color, border-color, opacity, box-shadow, transform;
-  transition-duration: 150ms;
-  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-button:active:not(:disabled) {
-  transform: scale(0.985);
-}
-
-:focus-visible {
-  outline: 1.5px solid var(--studio-accent);
-  outline-offset: 2px;
-}
-
-/* Ultra-minimal studio scrollbar */
-.hud-scroll::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-.hud-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.hud-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-}
-.hud-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
-}
-
-/* Refined MapLibre controls — cohesive obsidian hairline chrome */
+/* MapLibre crisp controls */
 .maplibregl-ctrl-attrib {
-  background: rgba(13, 15, 18, 0.78) !important;
-  color: #8C95A1 !important;
+  background: rgba(15, 23, 30, 0.84) !important;
+  color: #cbd5e1 !important;
   font-size: 10px !important;
   border-radius: 8px !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
 .maplibregl-ctrl-attrib a {
-  color: #C4CCD6 !important;
+  color: #f1f5f9 !important;
 }
 .maplibregl-ctrl-group {
-  background: rgba(13, 15, 18, 0.86) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  border-radius: 12px !important;
+  background: rgba(15, 23, 30, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 10px !important;
   overflow: hidden;
-  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.65) !important;
 }
 .maplibregl-ctrl-group button {
   filter: invert(0.92);
 }
-.maplibregl-ctrl-group button + button {
-  border-top: 1px solid rgba(0, 0, 0, 0.15) !important;
-}
 
-/* ==========================================================================
-   Studio Entrance Kinetic Choreography (Hardware-Accelerated)
-   ========================================================================== */
-@keyframes studioRevealUp {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 14px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+/* Slim unobtrusive scrollbars inside workspaces */
+.fast-scroll::-webkit-scrollbar,
+.hud-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
-
-.studio-reveal {
-  animation: studioRevealUp 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.fast-scroll::-webkit-scrollbar-track,
+.hud-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
-
-.studio-reveal-delay-1 {
-  animation: studioRevealUp 680ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both;
+.fast-scroll::-webkit-scrollbar-thumb,
+.hud-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--p-ink) 22%, transparent);
+  border-radius: 999px;
 }
-
-.studio-reveal-delay-2 {
-  animation: studioRevealUp 720ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
-}
-
-.studio-reveal-delay-3 {
-  animation: studioRevealUp 760ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .studio-reveal,
-  .studio-reveal-delay-1,
-  .studio-reveal-delay-2,
-  .studio-reveal-delay-3 {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-  }
+.fast-scroll::-webkit-scrollbar-thumb:hover,
+.hud-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--p-ink) 38%, transparent);
 }

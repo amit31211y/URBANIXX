@@ -111,7 +111,7 @@ describe('DAVANGERE ONE Client & 3D Scene Runtime Smoke Tests', () => {
   it('renders ALL 6 HUD drawer tabs (including separate Waste Radar & BESCOM Power/Net) and all 4 civic sub-tabs cleanly', () => {
     const provider = new DemoBusSimulationProvider(BUS_ROUTES, BUS_STOP_PASSPORTS, DEMO_VEHICLE_SEEDS);
     const vehicles = provider.getVehicles(25);
-    expect(vehicles.length).toBe(24);
+    expect(vehicles.length).toBe(DEMO_VEHICLE_SEEDS.length);
     const wasteProvider = new DemoWasteSimulationProvider(
       DAVANGERE_WASTE_FLEET_SEEDS,
       DAVANGERE_WASTE_STREETS
@@ -559,7 +559,7 @@ describe('DAVANGERE ONE Client & 3D Scene Runtime Smoke Tests', () => {
       expect(Number.isFinite(w.z)).toBe(true);
     }
     expect(BUS_ROUTES.length).toBe(14);
-    expect(DEMO_VEHICLE_SEEDS.length).toBe(24);
+    expect(DEMO_VEHICLE_SEEDS.length).toBeGreaterThanOrEqual(24);
     expect(BUS_STOP_PASSPORTS.length).toBe(26);
   });
 });

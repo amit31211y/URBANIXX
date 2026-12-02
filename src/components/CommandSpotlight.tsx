@@ -282,7 +282,7 @@ export function CommandSpotlight({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to any of 36 Davangere layouts, lanes, buses, landmarks, or portals..."
-            className="w-full bg-transparent text-sm text-[#F2F4F6] placeholder:text-[#67707B] focus:outline-none"
+            className="w-full bg-transparent text-sm text-[#F2F4F6] placeholder:text-[#67707B] focus-visible:outline-2 focus-visible:outline-[#0d7480]"
           />
           <button
             type="button"
