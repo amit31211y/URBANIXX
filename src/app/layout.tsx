@@ -1,41 +1,7 @@
 import type { Metadata, Viewport } from 'next';
-import {
-  Geist,
-  Geist_Mono,
-  Noto_Sans_Devanagari,
-  Noto_Sans_Kannada,
-} from 'next/font/google';
 import { LocaleProvider } from '@/i18n/LocaleContext';
 import { ThemeProvider } from '@/i18n/ThemeContext';
 import './globals.css';
-
-const geist = Geist({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-  variable: '--font-geist',
-});
-
-const geistMono = Geist_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  display: 'swap',
-  variable: '--font-geist-mono',
-});
-
-const notoKannada = Noto_Sans_Kannada({
-  subsets: ['kannada', 'latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-  variable: '--font-kannada',
-});
-
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ['devanagari', 'latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-  variable: '--font-devanagari',
-});
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -56,9 +22,9 @@ const siteOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin),
-  title: 'URBANIX — Davangere Civic Operations & Geospatial Platform',
+  title: 'URBANIX — Davangere CityPulse Road Reporting & Civic Prototype',
   description:
-    'Live 3D/2D geospatial command centre & Android/iOS citizen app for Davangere: road repair memory, authentic KPPP contractor accountability, 36-ward city bus tracker, zero-typing 108 emergency triage, and morning waste tipper radar.',
+    'CityPulse road defect reporting, post-repair verification, citizen confirmation & auto-reopen for Davangere, plus clearly badged transit, 108, and waste demo modules.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -67,9 +33,9 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: 'website',
-    title: 'URBANIX — Davangere Civic Operations & Geospatial Platform',
+    title: 'URBANIX — Davangere CityPulse Road Reporting & Civic Prototype',
     description:
-      'Road repair memory, authentic contractor leaderboard, city bus tracking, zero-typing 108 triage, and morning waste collection alerts across 36 Davangere wards.',
+      'CityPulse road reporting, post-repair verification, citizen confirmation & auto-reopen across Davangere.',
     images: ['/real-media/roadtrace/pb-road-after.jpg'],
   },
   icons: {
@@ -85,12 +51,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      data-theme="light"
-      className={`${geist.variable} ${geistMono.variable} ${notoKannada.variable} ${notoDevanagari.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" data-theme="light" suppressHydrationWarning>
       <body className="min-h-screen w-full overflow-x-hidden antialiased selection:bg-[#0d7480]/20">
         <ThemeProvider>
           <LocaleProvider>{children}</LocaleProvider>
