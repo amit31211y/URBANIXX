@@ -37,7 +37,8 @@ export async function PATCH(
     const isPrivilegedAction =
       parsed.data.action === 'review' ||
       parsed.data.action === 'assign_department' ||
-      parsed.data.action === 'resolve_with_evidence';
+      parsed.data.action === 'resolve_with_evidence' ||
+      parsed.data.action === 'merge_duplicate';
 
     let session = null;
     if (isPrivilegedAction) {

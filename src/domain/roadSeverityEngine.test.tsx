@@ -152,13 +152,17 @@ describe('ROADTRACE IRC:82 Severity, DLP Warranty, Dossier & Ward Analytics', ()
     expect(afterSet.size).toBe(8);
   });
 
-  it('9. Evaluates Davangere active contract zero-extra-spend protection & 9 authentic public contractors', () => {
+  it('9. Evaluates anonymised contractor packages & work-order DLP window wording', () => {
     expect(PUBLIC_DAVANGERE_CONTRACTORS.length).toBe(9);
-    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('Udayshivakumar'))).toBe(true);
-    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('KVR'))).toBe(true);
-    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('PNC Infratech'))).toBe(true);
-    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('IRCON International'))).toBe(true);
-    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('Sri Laxmi Construction'))).toBe(true);
+    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('Contractor A'))).toBe(true);
+    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('Contractor B'))).toBe(true);
+    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('Contractor C'))).toBe(true);
+    expect(PUBLIC_DAVANGERE_CONTRACTORS.some((p) => p.contractorName.includes('Contractor D'))).toBe(true);
+    expect(
+      PUBLIC_DAVANGERE_CONTRACTORS.every((p) =>
+        p.standardDlpRule.toLowerCase().includes('as per each individual work order')
+      )
+    ).toBe(true);
 
     const activeTenure = computeContractTenureProtection({
       section: DEMO_ROAD_SECTIONS[0]!,
@@ -167,7 +171,7 @@ describe('ROADTRACE IRC:82 Severity, DLP Warranty, Dossier & Ward Analytics', ()
     });
     expect(activeTenure.isUnderActiveContract).toBe(true);
     expect(activeTenure.status).toBe('under_contract_no_extra_spend');
-    expect(activeTenure.taxpayerProtectionHeadline).toContain('ZERO EXTRA PUBLIC SPEND');
+    expect(activeTenure.taxpayerProtectionHeadline).toContain('WORK-ORDER DLP WINDOW');
 
     const endedTenure = computeContractTenureProtection({
       section: DEMO_ROAD_SECTIONS[4]!,
@@ -188,8 +192,7 @@ describe('ROADTRACE IRC:82 Severity, DLP Warranty, Dossier & Ward Analytics', ()
         />
       </ThemeProvider>
     );
-    expect(panelHtml).toContain('Udayshivakumar Infra Limited');
-    expect(panelHtml).toContain('ಹೆಚ್ಚುವರಿ ಸರ್ಕಾರಿ ವೆಚ್ಚವಿಲ್ಲ');
+    expect(panelHtml).toContain('Contractor A');
   });
 
   it('10. Strictly enforces 1-confirmation-per-person limit (blocks duplicate confirms & allows clean undo)', async () => {
@@ -338,8 +341,7 @@ describe('ROADTRACE IRC:82 Severity, DLP Warranty, Dossier & Ward Analytics', ()
 
   it('12. Generates RTI / KPPP official paperwork request & renders CityPulse 2D Red-Dot Issue Radar Map', () => {
     const rtiText = buildRtiPaperworkRequestText(PUBLIC_DAVANGERE_CONTRACTORS[0]!);
-    expect(rtiText).toContain('Udayshivakumar Infra Limited');
-    expect(rtiText).toContain('₹46.31 Cr');
+    expect(rtiText).toContain('Contractor A');
     expect(rtiText).toContain('Defect Liability Period');
 
     const mapHtml = renderToStaticMarkup(

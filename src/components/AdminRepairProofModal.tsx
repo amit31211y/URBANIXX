@@ -495,6 +495,13 @@ export function AdminRepairProofModal({
 
         {/* Body */}
         <div className="fast-scroll flex-1 space-y-4 overflow-y-auto p-5">
+          {/* Honest Security Limitation Disclosure */}
+          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] leading-snug text-amber-800 dark:text-amber-200">
+            <strong>Honest Limitation:</strong> GPS coordinates and JPEG EXIF metadata can be
+            spoofed by determined actors. This 6-gate check raises the bar against casual desk
+            closures and is paired with post-repair <strong>Citizen Confirmation &amp; automatic reopen</strong>.
+          </div>
+
           {/* Capture Track Selector: Live Field Camera vs External DSLR / Drone Protocol */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button

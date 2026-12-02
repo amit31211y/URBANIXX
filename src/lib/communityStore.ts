@@ -3,6 +3,12 @@ import path from 'node:path';
 import { z } from 'zod';
 import { withFileLock, writeJsonAtomic } from './atomicStore';
 import { getRuntimeDataDir } from './runtimeDataDir';
+import {
+  isSupabaseConfigured,
+  sbListReports,
+  sbUpsertReport,
+  uploadEvidencePhotoToSupabase,
+} from './supabaseDb';
 import { DAVANGERE_CENTER, SEED_DEMO_REPORTS } from '@/data/davangereGeo';
 import {
   classifyIndianRoadDefect,
@@ -84,6 +90,7 @@ export const CreateReportSchema = z.object({
     .optional(),
   mediaTelemetry: MediaTelemetrySchema,
   allowDuplicate: z.boolean().optional(),
+  privacyConsentAccepted: z.boolean().optional(),
   website: z.string().max(0, 'Bot submission rejected').optional(), // honeypot
 });
 
@@ -146,6 +153,11 @@ export const PatchReportSchema = z.discriminatedUnion('action', [
     assignedDepartment: z.string().trim().min(2).max(120),
     slaHours: z.number().min(4).max(336).default(24),
   }),
+  z.object({
+    action: z.literal('merge_duplicate'),
+    primaryReportId: z.string().trim().min(3).max(80),
+    officerNote: z.string().trim().max(300).optional(),
+  }),
 ]);
 
 async function ensureStore(): Promise<CivicReport[]> {
@@ -202,6 +214,12 @@ async function saveStore(reports: CivicReport[]): Promise<void> {
 }
 
 export async function listReports(): Promise<CivicReport[]> {
+  if (isSupabaseConfigured()) {
+    const remote = await sbListReports();
+    if (remote && remote.length > 0) {
+      return remote.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    }
+  }
   const reports = await ensureStore();
   return reports.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
@@ -267,8 +285,14 @@ export async function createReport(
     ? 'photo'
     : 'none';
 
+  const reportId = `rep-${nowMs}-${Math.random().toString(36).slice(2, 6)}`;
+  const storedPhotoUrl =
+    input.photoDataUrl && isSupabaseConfigured()
+      ? await uploadEvidencePhotoToSupabase(input.photoDataUrl, 'before', reportId)
+      : input.photoDataUrl ?? null;
+
   const report: CivicReport = {
-    id: `rep-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+    id: reportId,
     title: input.title,
     description: input.description,
     category: input.category,
@@ -283,7 +307,7 @@ export async function createReport(
     followers: 1,
     comments: [],
     repairEvidence: null,
-    photoDataUrl: input.photoDataUrl ?? null,
+    photoDataUrl: storedPhotoUrl,
     videoDataUrl: input.videoDataUrl ?? null,
     mediaType,
     aiVerification: aiResult,
@@ -302,6 +326,9 @@ export async function createReport(
 
   reports.unshift(report);
   await saveStore(reports);
+  if (isSupabaseConfigured()) {
+    await sbUpsertReport(report);
+  }
   return report;
   });
 }
@@ -507,6 +534,9 @@ export async function patchReportWithVoter(
     }
     target.updatedAt = now;
   } else if (payload.action === 'resolve_with_evidence') {
+    const storedAfterUrl = isSupabaseConfigured()
+      ? await uploadEvidencePhotoToSupabase(payload.afterPhotoDataUrl, 'after', target.id)
+      : payload.afterPhotoDataUrl;
     target.status = 'resolved';
     target.repairEvidence = {
       beforeDate: target.createdAt.slice(0, 10),
@@ -515,7 +545,7 @@ export async function patchReportWithVoter(
       afterSummary: payload.afterSummary,
       verifiedBy: payload.verifiedBy,
       walkabilityDelta: payload.walkabilityDelta,
-      afterPhotoDataUrl: payload.afterPhotoDataUrl,
+      afterPhotoDataUrl: storedAfterUrl,
       isDemo: target.isDemo,
     };
     if (!target.isDemo) target.statusLabel = 'VERIFIED';
@@ -571,17 +601,54 @@ export async function patchReportWithVoter(
     }
     target.comments.push({
       id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      authorLabel: 'Municipal Dispatch (Demo)',
+      authorLabel: 'Municipal Dispatch',
       text: `Assigned to ${payload.assignedDepartment} with ${payload.slaHours}h SLA.`,
       language: 'en',
       createdAt: now,
-      isDemo: true,
+      isDemo: target.isDemo,
+    });
+    target.updatedAt = now;
+  } else if (payload.action === 'merge_duplicate') {
+    const primaryIdx = reports.findIndex((r) => r.id === payload.primaryReportId);
+    if (primaryIdx >= 0 && primaryIdx !== index) {
+      const primary = { ...reports[primaryIdx]! };
+      primary.confirmations += Math.max(1, target.confirmations);
+      primary.updatedAt = now;
+      primary.comments = [
+        ...primary.comments,
+        {
+          id: `cmt-${Date.now()}-m1`,
+          authorLabel: 'Officer Duplicate Merge',
+          text:
+            payload.officerNote?.trim() ||
+            `Merged duplicate report ${target.id} into this primary ticket.`,
+          language: 'en',
+          createdAt: now,
+          isDemo: false,
+        },
+      ];
+      reports[primaryIdx] = primary;
+      if (isSupabaseConfigured()) {
+        await sbUpsertReport(primary);
+      }
+    }
+    target.status = 'rejected';
+    target.comments.push({
+      id: `cmt-${Date.now()}-m2`,
+      authorLabel: 'Officer Duplicate Merge',
+      text: `Marked as duplicate of ${payload.primaryReportId} by reviewing officer.`,
+      language: 'en',
+      createdAt: now,
+      isDemo: false,
     });
     target.updatedAt = now;
   }
 
   reports[index] = target;
   await saveStore(reports);
+  if (isSupabaseConfigured()) {
+    await sbUpsertReport(target);
+  }
   return { report: target, changed: true };
   });
 }

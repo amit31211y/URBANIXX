@@ -1,7 +1,9 @@
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { PATCH as patchReportApi } from '@/app/api/reports/[id]/route';
+import { createReport, patchReport } from './communityStore';
 import {
   authenticateOfficer,
   canPerformOfficerReview,
@@ -25,10 +27,20 @@ import {
 } from '@/domain/roadtraceEngine';
 
 describe('URBANIX Admin Security, 3-Role RBAC & Multi-User Atomic Concurrency', () => {
-  it('authenticates all 3 municipal portals (Super Admin, DCC Officer, Transit Admin) with HMAC-SHA256', () => {
-    const superAdmin = authenticateOfficer('superadmin@davangere.gov.in', 'CodeOfDuty@2026');
-    const dccOfficer = authenticateOfficer('officer@davangere.gov.in', 'DvgAdmin@2026');
-    const transitAdmin = authenticateOfficer('transit@davangere.gov.in', 'Transit@2026');
+  beforeAll(() => {
+    process.env.ADMIN_SESSION_SECRET = 'vitest-ephemeral-hmac-secret-at-least-32-chars';
+    process.env.ADMIN_SUPER_EMAIL = 'test-super@example.gov.in';
+    process.env.ADMIN_SUPER_PASSWORD = 'TestSuperPass!2026';
+    process.env.ADMIN_OFFICER_EMAIL = 'test-officer@example.gov.in';
+    process.env.ADMIN_OFFICER_PASSWORD = 'TestOfficerPass!2026';
+    process.env.ADMIN_TRANSIT_EMAIL = 'test-transit@example.gov.in';
+    process.env.ADMIN_TRANSIT_PASSWORD = 'TestTransitPass!2026';
+  });
+
+  it('authenticates all 3 municipal portals via env-only credentials with HMAC-SHA256', () => {
+    const superAdmin = authenticateOfficer('test-super@example.gov.in', 'TestSuperPass!2026');
+    const dccOfficer = authenticateOfficer('test-officer@example.gov.in', 'TestOfficerPass!2026');
+    const transitAdmin = authenticateOfficer('test-transit@example.gov.in', 'TestTransitPass!2026');
 
     expect(superAdmin?.role).toBe('super_admin');
     expect(dccOfficer?.role).toBe('civic_officer');
@@ -41,11 +53,11 @@ describe('URBANIX Admin Security, 3-Role RBAC & Multi-User Atomic Concurrency', 
   });
 
   it('rejects wrong passwords, forged DevTools cookies, and revoked sessions after logout', () => {
-    expect(authenticateOfficer('superadmin@davangere.gov.in', 'WrongPass')).toBeNull();
+    expect(authenticateOfficer('test-super@example.gov.in', 'WrongPass')).toBeNull();
 
-    const valid = authenticateOfficer('officer@davangere.gov.in', 'DvgAdmin@2026')!;
+    const valid = authenticateOfficer('test-officer@example.gov.in', 'TestOfficerPass!2026')!;
     const signed = signAdminSession(valid);
-    expect(verifyAdminSessionToken(signed)?.email).toBe('officer@davangere.gov.in');
+    expect(verifyAdminSessionToken(signed)?.email).toBe('test-officer@example.gov.in');
 
     // Attempt DevTools cookie payload tampering (escalating civic_officer -> super_admin)
     const [, sig] = signed.split('.');
@@ -241,8 +253,71 @@ describe('URBANIX Admin Security, 3-Role RBAC & Multi-User Atomic Concurrency', 
     expect(worstCond.score).toBeLessThan(bestCond.score);
 
     for (const c of PUBLIC_DAVANGERE_CONTRACTORS) {
-      expect(c.adminContactPhone.trim().length).toBeGreaterThanOrEqual(8);
+      expect(c.adminContactPhone.trim().length).toBeGreaterThanOrEqual(4);
       expect(c.authorityLogoUrl.startsWith('/real-media/logos/')).toBe(true);
+      expect(c.contractorName.startsWith('Contractor ')).toBe(true);
     }
+  });
+
+  it('E2E lifecycle: report -> verify -> repair -> citizen Not Fixed auto-reopen -> Fixed confirm + blocks direct API call without session token', async () => {
+    const created = await createReport({
+      title: 'E2E Test Pothole on Shamanur Road',
+      description: 'Deep asphalt edge break tested end-to-end across verify, repair and reopen.',
+      category: 'road_pothole',
+      locationLabel: 'Shamanur Road E2E Pin',
+      corridor: 'Shamanur Corridor',
+      coordinate: [75.9065, 14.4482],
+      language: 'en',
+      photoDataUrl: null,
+      privacyConsentAccepted: true,
+    });
+    expect(created.id).toBeTruthy();
+
+    // Direct PATCH without admin session cookie MUST be blocked with HTTP 403
+    const unauthRes = await patchReportApi(
+      new Request(`http://127.0.0.1:3000/api/reports/${created.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'resolve_with_evidence',
+          afterSummary: 'Attempting unauthorized direct API close without token',
+          verifiedBy: 'Attacker',
+          afterPhotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==',
+        }),
+      }),
+      { params: Promise.resolve({ id: created.id }) }
+    );
+    expect(unauthRes.status).toBe(403);
+
+    // Officer verifies & resolves with after photo
+    const verified = await patchReport(created.id, { action: 'review', status: 'verified' });
+    expect(verified?.status).toBe('verified');
+
+    const resolved = await patchReport(created.id, {
+      action: 'resolve_with_evidence',
+      afterSummary: 'Re-compacted sub-base and laid fresh BC patch.',
+      verifiedBy: 'DCC Field Engineer',
+      walkabilityDelta: 'Restored flush carriageway',
+      afterPhotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==',
+    });
+    expect(resolved?.status).toBe('resolved');
+
+    // Citizen reports "Not Fixed" -> MUST automatically reopen ticket & increment reopenedCount
+    const reopened = await patchReport(created.id, {
+      action: 'citizen_confirm_repair',
+      worked: false,
+      note: 'Edge crater still present after rain.',
+    });
+    expect(reopened?.status).toBe('under_review');
+    expect(reopened?.citizenRepairConfirmed).toBe(false);
+    expect(reopened?.reopenedCount).toBe(1);
+
+    // After genuine rework, citizen confirms "Fixed"
+    const confirmed = await patchReport(created.id, {
+      action: 'citizen_confirm_repair',
+      worked: true,
+      note: 'Fixed properly now.',
+    });
+    expect(confirmed?.citizenRepairConfirmed).toBe(true);
   });
 });

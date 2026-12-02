@@ -291,6 +291,20 @@ export const Emergency108App = React.memo(function Emergency108App({
 
       {/* Scrollable Workspace */}
       <div className="fast-scroll flex-1 space-y-3.5 p-4">
+        {/* MANDATORY SAFETY DEMO BANNER */}
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs font-extrabold text-amber-800 dark:text-amber-200"
+        >
+          <span>Demo only. Call 108 directly in an emergency.</span>
+          <a
+            href="tel:108"
+            className="shrink-0 rounded-lg bg-[#be123c] px-2.5 py-1 text-[11px] font-black text-white"
+          >
+            Dial 108
+          </a>
+        </div>
+
         {/* 1-TAP PANIC SOS CARD (ZERO TYPING NEEDED!) */}
         <div className="rounded-2xl border border-rose-500/45 bg-gradient-to-br from-[#BE123C] to-[#881337] p-3.5 text-white shadow-md space-y-2.5">
           <div className="flex items-start gap-2.5">

@@ -10,14 +10,15 @@ import { getEffectiveProviderKey } from '@/lib/adminApiKeys';
 import {
   appendAuditLog,
   canPerformOfficerReview,
+  getAdminSigningSecret,
   getServerAdminSession,
 } from '@/lib/adminAuth';
 import { listReports } from '@/lib/communityStore';
 import { parseJpegExifFromDataUrl } from '@/lib/exifParser';
 
-const PROOF_HMAC_SECRET =
-  process.env.ADMIN_SESSION_SECRET ||
-  'davangere-one-server-hmac-secret-2026-code-of-duty-do-not-expose-to-client';
+function getProofHmacSecret(): string {
+  return getAdminSigningSecret();
+}
 
 const SignalsSchema = z.object({
   width: z.number().min(0).max(12000),
@@ -84,7 +85,7 @@ interface SignedSiteWitnessPayload {
 
 function signPayload(obj: object): string {
   const b64 = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', PROOF_HMAC_SECRET).update(b64).digest('base64url');
+  const sig = crypto.createHmac('sha256', getProofHmacSecret()).update(b64).digest('base64url');
   return `${b64}.${sig}`;
 }
 
@@ -94,7 +95,7 @@ function verifySignedPayload<T extends { expiresAt: number }>(token: string | nu
   if (parts.length !== 2) return null;
   const [b64, sig] = parts;
   if (!b64 || !sig) return null;
-  const expected = crypto.createHmac('sha256', PROOF_HMAC_SECRET).update(b64).digest('base64url');
+  const expected = crypto.createHmac('sha256', getProofHmacSecret()).update(b64).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;

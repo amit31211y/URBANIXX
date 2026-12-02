@@ -31,7 +31,6 @@ import {
   Smartphone,
   Sun,
   Trash2,
-  Trophy,
   Truck,
   X,
 } from 'lucide-react';
@@ -70,7 +69,6 @@ import type {
   UserStreetLocation,
 } from './DavangereThreeGameWorld';
 import { Emergency108App } from './Emergency108App';
-import { GameLeaderboardView } from './GameLeaderboardView';
 import { GeoSatelliteStreetModal, type GeoInspectionTarget } from './GeoSatelliteStreetModal';
 import { MobilePhonePreviewStudio } from './MobilePhonePreviewStudio';
 import { OfficialRecordsPortal } from './OfficialRecordsPortal';
@@ -101,7 +99,7 @@ const PortalSatelliteMap = dynamic(
 );
 
 export type ActiveWorkspace = 'home' | 'roads' | 'bus' | 'ambulance' | 'waste';
-type TopView = 'control' | 'leaderboard' | 'records' | 'mobile';
+type TopView = 'control' | 'records' | 'mobile';
 type MapDisplayMode = '3d' | '2d';
 
 interface DavangereOnePlatformProps {
@@ -160,10 +158,12 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
   const copy = useMemo(() => getUrbanixCopy(locale), [locale]);
 
   const [topView, setTopView] = useState<TopView>('control');
-  const [workspace, setWorkspace] = useState<ActiveWorkspace>('home');
+  // CityPulse (roads) is the primary Home Page; Bus, 108 & Waste live under "More services (demo)"
+  const [workspace, setWorkspace] = useState<ActiveWorkspace>('roads');
   const [fullScreenSim, setFullScreenSim] = useState(false);
   const [simPlaying, setSimPlaying] = useState(true);
-  const [mapMode, setMapMode] = useState<MapDisplayMode>('3d');
+  // 2D-first lightweight default for fast mobile-data loading; 3D view available on demand
+  const [mapMode, setMapMode] = useState<MapDisplayMode>('2d');
   const [reports, setReports] = useState<CivicReport[]>(initialReports);
   const [skyMood, setSkyMood] = useState<ThreeSkyMood>('day');
   const [greenWaveActive, setGreenWaveActive] = useState(false);
@@ -1369,7 +1369,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
           </div>
         </button>
 
-        {/* Center Primary View Switcher: Control Centre | Leaderboard | Records | Android / iOS */}
+        {/* Center Primary View Switcher: CityPulse | Records | Android / iOS | Status */}
         <nav
           aria-label="Primary sections"
           className={`flex items-center gap-1 rounded-xl border p-1 ${
@@ -1378,8 +1378,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         >
           {(
             [
-              { id: 'control', label: navLabels.control, icon: Globe },
-              { id: 'leaderboard', label: navLabels.leaderboard, icon: Trophy },
+              { id: 'control', label: 'CityPulse', icon: Route },
               { id: 'records', label: navLabels.records, icon: BookOpenCheck },
               { id: 'mobile', label: navLabels.mobile, icon: Smartphone },
             ] as const
@@ -1392,6 +1391,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                 type="button"
                 onClick={() => {
                   setTopView(item.id);
+                  if (item.id === 'control') setWorkspace('roads');
                   if (item.id !== 'control') setFullScreenSim(false);
                 }}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition sm:px-3.5 ${
@@ -1407,6 +1407,17 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
               </button>
             );
           })}
+          <Link
+            href="/status"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition sm:px-3 ${
+              isDark
+                ? 'text-slate-300 hover:bg-white/10 hover:text-white'
+                : 'text-[#1f3038]/75 hover:bg-white hover:text-[#1f3038]'
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+            <span className="hidden md:inline">Status &amp; Pilot</span>
+          </Link>
         </nav>
 
         {/* Right Controls: GPS · Theme · Language · Full 360° */}
@@ -1512,7 +1523,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                 isDark ? 'border-white/10' : 'border-[#1f3038]/12'
               } ${paneBg}`}
             >
-              {/* Compact Workspace Sub-Header: Home or Module Switcher */}
+              {/* Compact Workspace Sub-Header: CityPulse Core + More Services (Demo) */}
               {workspace !== 'home' ? (
                 <div
                   className={`flex shrink-0 items-center gap-1 border-b px-2.5 py-2 ${
@@ -1521,46 +1532,26 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                 >
                   <button
                     type="button"
-                    onClick={() => setWorkspace('home')}
-                    title={copy.navHome}
-                    className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition ${paneSurface} hover:border-[#0d7480]`}
+                    onClick={() => setWorkspace('roads')}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      workspace === 'roads'
+                        ? 'bg-[#0d7480] text-white dark:bg-[#14b8a6] dark:text-[#071314]'
+                        : isDark
+                        ? 'text-slate-300 hover:bg-white/10'
+                        : 'text-[#1f3038]/80 hover:bg-white'
+                    }`}
                   >
-                    <Home className="h-3.5 w-3.5 text-[#0d7480] dark:text-[#14b8a6]" />
+                    <Route className="h-3.5 w-3.5 shrink-0" />
+                    <span>CityPulse Roads</span>
                   </button>
-                  <div className="flex flex-1 items-center gap-1">
-                    {(
-                      [
-                        { id: 'roads', label: copy.navRoads, icon: Route },
-                        { id: 'bus', label: copy.navBus, icon: Bus },
-                        {
-                          id: 'ambulance',
-                          label: locale === 'en' ? '108 SOS' : copy.navAmb,
-                          icon: Ambulance,
-                        },
-                        { id: 'waste', label: copy.navWaste, icon: Trash2 },
-                      ] as const
-                    ).map((item) => {
-                      const Icon = item.icon;
-                      const active = workspace === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setWorkspace(item.id)}
-                          className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
-                            active
-                              ? 'bg-[#0d7480] text-white dark:bg-[#14b8a6] dark:text-[#071314]'
-                              : isDark
-                              ? 'text-slate-300 hover:bg-white/10'
-                              : 'text-[#1f3038]/80 hover:bg-white'
-                          }`}
-                        >
-                          <Icon className="h-3.5 w-3.5 shrink-0" />
-                          <span>{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspace('home')}
+                    className={`ml-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${paneSurface} hover:border-[#0d7480]`}
+                  >
+                    <Home className="h-3.5 w-3.5 shrink-0 text-[#0d7480] dark:text-[#14b8a6]" />
+                    <span>More services (demo)</span>
+                  </button>
                 </div>
               ) : (
                 <div
@@ -1569,17 +1560,25 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   }`}
                 >
                   <span className="text-xs font-bold tracking-tight">
-                    {copy.servicesHeading} · {copy.cityBadge}
+                    More services (demo) · {copy.cityBadge}
                   </span>
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                    3D LIVE
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspace('roads')}
+                    className="rounded-lg bg-[#0d7480] px-2.5 py-1 text-[10.5px] font-bold text-white"
+                  >
+                    ← Back to CityPulse
+                  </button>
                 </div>
               )}
 
-              {/* HOME MODULE LAUNCHER (4 Clean Civic Services + Full-Screen Arena & Records Shortcuts) */}
+              {/* MORE SERVICES (DEMO) LAUNCHER */}
               {workspace === 'home' && (
                 <div className="fast-scroll flex-1 space-y-2.5 p-3.5">
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                    CityPulse Road Reporting &amp; Verification is our primary product. Transit, 108, and Waste below are interactive demo modules.
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => setWorkspace('roads')}
@@ -1592,13 +1591,17 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold">{copy.roadsTitle}</span>
                         <span className="rounded bg-[#1f3038] px-1.5 py-0.5 text-[10px] font-bold text-white dark:bg-[#14b8a6] dark:text-[#071314]">
-                          {copy.flagshipBadge}
+                          PRIMARY
                         </span>
                       </div>
                       <p className="mt-0.5 line-clamp-2 text-xs opacity-75">{copy.roadsDesc}</p>
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 opacity-50 transition group-hover:translate-x-0.5" />
                   </button>
+
+                  <div className="pt-1 text-[10.5px] font-extrabold uppercase tracking-wider opacity-60">
+                    More services (demo)
+                  </div>
 
                   <button
                     type="button"
@@ -1609,7 +1612,12 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       <Bus className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">{copy.busTitle}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold">{copy.busTitle}</span>
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-600 dark:text-amber-300">
+                          DEMO
+                        </span>
+                      </div>
                       <p className="mt-0.5 line-clamp-2 text-xs opacity-75">{copy.busDesc}</p>
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 opacity-50 transition group-hover:translate-x-0.5" />
@@ -1624,7 +1632,12 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       <Ambulance className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">{copy.ambTitle}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold">{copy.ambTitle}</span>
+                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-500">
+                          DEMO ONLY · CALL 108
+                        </span>
+                      </div>
                       <p className="mt-0.5 line-clamp-2 text-xs opacity-75">{copy.ambDesc}</p>
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 opacity-50 transition group-hover:translate-x-0.5" />
@@ -1639,27 +1652,31 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       <Trash2 className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">{copy.wasteTitle}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold">{copy.wasteTitle}</span>
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-600 dark:text-amber-300">
+                          DEMO
+                        </span>
+                      </div>
                       <p className="mt-0.5 line-clamp-2 text-xs opacity-75">{copy.wasteDesc}</p>
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 opacity-50 transition group-hover:translate-x-0.5" />
                   </button>
 
-                  {/* Quick Jumps to Spacious Full-Width Game Leaderboard & Official Records */}
+                  {/* Quick Jumps to Honest Status & Official Records */}
                   <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setTopView('leaderboard')}
-                      className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-bold transition hover:border-amber-500 ${paneSurface}`}
+                    <Link
+                      href="/status"
+                      className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-bold transition hover:border-emerald-500 ${paneSurface}`}
                     >
-                      <Trophy className="h-4 w-4 shrink-0 text-amber-500" />
+                      <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />
                       <span className="leading-tight">
-                        {navLabels.leaderboard}
+                        Status &amp; Pilot
                         <span className="block text-[10px] font-medium opacity-70">
-                          9 Real Contractors
+                          Built / Demo / Cost
                         </span>
                       </span>
-                    </button>
+                    </Link>
                     <button
                       type="button"
                       onClick={() => setTopView('records')}
@@ -1730,7 +1747,6 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       setMapMode('2d');
                       if (coord) flyTo(coord, { dist: 34 });
                     }}
-                    onOpenFullLeaderboard={() => setTopView('leaderboard')}
                     onReportCreated={(rep) => {
                       setReports((prev) => [rep, ...prev]);
                       setDroppedPin(null);
@@ -2195,24 +2211,14 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
           </div>
         </div>
 
-        {/* VIEW 2: FULL-WIDTH GAME-STYLE CONTRACTOR ARENA & LEADERBOARD */}
-        {topView === 'leaderboard' && (
-          <GameLeaderboardView
-            locale={locale}
-            onLocateRoadOnMap={(coord) => {
-              setTopView('control');
-              setWorkspace('roads');
-              setFullScreenSim(false);
-              flyTo(coord, { dist: 34 });
-            }}
-          />
-        )}
-
-        {/* VIEW 3: FULL-WIDTH AUTHENTIC OFFICIAL DAVANGERE RECORDS & HELPLINES */}
+        {/* VIEW 2: OFFICIAL DAVANGERE RECORDS & HELPLINES */}
         {topView === 'records' && (
           <OfficialRecordsPortal
             locale={locale}
-            onOpenLeaderboard={() => setTopView('leaderboard')}
+            onOpenLeaderboard={() => {
+              setTopView('control');
+              setWorkspace('roads');
+            }}
           />
         )}
 

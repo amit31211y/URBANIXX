@@ -188,6 +188,17 @@ export default function AmbulancePortalPage() {
         </div>
       </header>
 
+      <div
+        role="alert"
+        className="border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-center text-xs font-extrabold text-amber-200"
+      >
+        Demo only. Call{' '}
+        <a href="tel:108" className="underline text-white">
+          108
+        </a>{' '}
+        directly in an emergency.
+      </div>
+
       {toast && (
         <div className="studio-panel fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-[14px] px-4 py-3 text-xs font-medium text-[#F2F4F6]">
           <Check className="h-4 w-4 text-[#22C58B]" />

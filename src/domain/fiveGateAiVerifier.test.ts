@@ -58,9 +58,11 @@ describe('5-Gate Anti-Manipulation AI Verification Engine', () => {
   });
 });
 
-describe('Server-Side HMAC Admin Auth (Anti-Inspect-Element)', () => {
+describe('Server-Side HMAC Admin Auth (Env-Configured)', () => {
   it('issues valid signed tokens for authorized officers and rejects tampered/forged tokens', () => {
-    const session = authenticateOfficer('officer@davangere.gov.in', 'DvgAdmin@2026');
+    process.env.ADMIN_OFFICER_EMAIL = 'test-officer@example.gov.in';
+    process.env.ADMIN_OFFICER_PASSWORD = 'TestOfficerPass!2026';
+    const session = authenticateOfficer('test-officer@example.gov.in', 'TestOfficerPass!2026');
     expect(session).not.toBeNull();
     const token = signAdminSession(session!);
     expect(verifyAdminSessionToken(token)?.role).toBe('civic_officer');
@@ -73,6 +75,6 @@ describe('Server-Side HMAC Admin Auth (Anti-Inspect-Element)', () => {
     ).toString('base64url');
     expect(verifyAdminSessionToken(`${forgedPayload}.${sig}`)).toBeNull();
     expect(verifyAdminSessionToken(`${payload}.forgedsig`)).toBeNull();
-    expect(authenticateOfficer('officer@davangere.gov.in', 'wrongpass')).toBeNull();
+    expect(authenticateOfficer('test-officer@example.gov.in', 'wrongpass')).toBeNull();
   });
 });

@@ -40,6 +40,7 @@ import {
   computeContractTenureProtection,
   PUBLIC_DAVANGERE_CONTRACTORS,
 } from '@/domain/davangereContractorsRegistry';
+import { detectNearbyDuplicateReport } from '@/domain/indianRoadAi';
 import { calculatePriorityScore } from '@/domain/priorityScore';
 import {
   computeRoadReliabilityIndex,
@@ -309,6 +310,7 @@ export function AdminPortalClient({
 
   // Per-report triage drafts
   const [deptDrafts, setDeptDrafts] = useState<Record<string, string>>({});
+  const [dismissedDuplicateIds, setDismissedDuplicateIds] = useState<Record<string, boolean>>({});
   const [busyReportId, setBusyReportId] = useState<string | null>(null);
 
   // Per-corridor ROADTRACE drafts
@@ -442,6 +444,7 @@ export function AdminPortalClient({
     payload:
       | { action: 'review'; status: 'verified' | 'in_progress' | 'rejected' }
       | { action: 'assign_department'; assignedDepartment: string; slaHours: number }
+      | { action: 'merge_duplicate'; primaryReportId: string; officerNote?: string }
   ) => {
     setBusyReportId(reportId);
     try {
@@ -1069,13 +1072,24 @@ export function AdminPortalClient({
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {filteredReports.map((r) => {
-                const score =
-                  r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore;
+                const priorityCalc = calculatePriorityScore(r.priorityInputs);
+                const score = r.overrideScore ?? priorityCalc.effectiveScore;
                 const cond = getConditionMeta(score);
                 const beforePhoto =
                   r.photoDataUrl || '/real-media/roadtrace/dvg-real/wm-karnataka-road-damage-1.jpg';
                 const afterPhoto = r.repairEvidence?.afterPhotoDataUrl || null;
                 const isBusy = busyReportId === r.id;
+                const duplicateMatch =
+                  r.status !== 'resolved' &&
+                  r.status !== 'rejected' &&
+                  !dismissedDuplicateIds[r.id]
+                    ? detectNearbyDuplicateReport(
+                        r.coordinate,
+                        r.category,
+                        reports.filter((other) => other.id !== r.id),
+                        120
+                      )
+                    : null;
 
                 return (
                   <article
@@ -1203,6 +1217,58 @@ export function AdminPortalClient({
                             </span>
                           </div>
                         </div>
+
+                        {/* TRANSPARENT PRIORITY SCORE BREAKDOWN */}
+                        <div className={`hud-mono rounded-lg border px-2.5 py-1.5 text-[10px] ${subCardCls}`}>
+                          Priority Formula: Sev {Math.round(r.priorityInputs.severity * 100)}×30% +
+                          Ped {Math.round(r.priorityInputs.pedestrianImpact * 100)}×25% + Safe{' '}
+                          {Math.round(r.priorityInputs.safetyRisk * 100)}×20% + Repeat{' '}
+                          {Math.round(r.priorityInputs.repeatHistory * 100)}×15% + Loc{' '}
+                          {Math.round(r.priorityInputs.locationImportance * 100)}×10% ={' '}
+                          <strong className="text-[#0d7480] dark:text-[#14b8a6]">
+                            {score}/100
+                          </strong>
+                          {(r.reopenedCount ?? 0) > 0 && (
+                            <span className="ml-2 font-extrabold text-rose-500">
+                              · REOPENED ×{r.reopenedCount} BY CITIZEN
+                            </span>
+                          )}
+                        </div>
+
+                        {/* OFFICER DUPLICATE DETECTION & MERGE DECISION */}
+                        {duplicateMatch?.isDuplicate && duplicateMatch.matchingReport && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                            <span>
+                              <strong>Duplicate Candidate ({duplicateMatch.distanceMeters}m):</strong>{' '}
+                              Matches open report <code>{duplicateMatch.matchingReport.id}</code>
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleOfficerUpdate(r.id, {
+                                    action: 'merge_duplicate',
+                                    primaryReportId: duplicateMatch.matchingReport!.id,
+                                    officerNote: `Merged by ${session.displayName} (${duplicateMatch.distanceMeters}m proximity).`,
+                                  })
+                                }
+                                className="rounded-md bg-amber-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-amber-500 disabled:opacity-50"
+                              >
+                                Merge into {duplicateMatch.matchingReport.id}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDismissedDuplicateIds((prev) => ({ ...prev, [r.id]: true }))
+                                }
+                                className={`rounded-md border px-2 py-1 text-[10.5px] font-bold ${cardCls}`}
+                              >
+                                Keep Separate
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {r.repairEvidence && (
                           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-700 dark:text-emerald-200">
@@ -1445,8 +1511,8 @@ export function AdminPortalClient({
                           <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                           <span>
                             {dlp.isUnderActiveContract
-                              ? `ROAD WARRANTY ACTIVE · ${dlp.monthsRemaining}m remaining (expires ${dlp.expiryDateIso?.slice(0, 10) ?? 'active'})`
-                              : `ROAD WARRANTY EXPIRED · Ended ${dlp.expiryDateIso?.slice(0, 10) ?? 'previously'}`}
+                              ? `WORK-ORDER DLP WINDOW · ${dlp.monthsRemaining}m left (as per signed work order — verify on KPPP)`
+                              : `WORK-ORDER DLP ENDED (${dlp.expiryDateIso?.slice(0, 10) ?? 'verify on KPPP'})`}
                           </span>
                         </div>
                         <span className="hud-mono text-[10px] uppercase opacity-90">
@@ -2045,7 +2111,7 @@ export function AdminPortalClient({
         )}
 
         {/* ===================================================================
-            TAB 4: IMMUTABLE SECURITY & TAMPER-DETECTION AUDIT LOG
+            TAB 4: APPEND-ONLY SECURITY & OPERATIONS AUDIT LOG
            =================================================================== */}
         {activeTab === 'audit' && (
           <section className={`space-y-4 rounded-2xl border p-5 ${cardCls}`}>

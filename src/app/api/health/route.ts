@@ -6,21 +6,24 @@ import { listLostFound } from '@/lib/lostFoundStore';
 import { listRepairHistory } from '@/lib/repairMemoryStore';
 import { listUtilityNotices } from '@/lib/utilityOutageStore';
 import { getWasteRuntimeState } from '@/lib/wasteStore';
+import { sbHealthCheck } from '@/lib/supabaseDb';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * Live Backend System Health & Spatial Coverage Telemetry API.
- * Exposes verified local store counts, geospatial dataset coverage, and latency.
+ * Exposes persistence backend status (Supabase Postgres+PostGIS vs local fallback),
+ * geospatial dataset coverage, and latency.
  */
 export async function GET() {
   const startedAt = Date.now();
-  const [reports, lostFound, wasteState, utilities, repairMemory] = await Promise.all([
+  const [reports, lostFound, wasteState, utilities, repairMemory, dbStatus] = await Promise.all([
     listReports(),
     listLostFound(),
     getWasteRuntimeState(),
     listUtilityNotices(),
     listRepairHistory(),
+    sbHealthCheck(),
   ]);
 
   const elapsedMs = Math.max(1, Date.now() - startedAt);
@@ -31,8 +34,9 @@ export async function GET() {
   return NextResponse.json(
     {
       status: 'operational',
-      service: 'DAVANGERE ONE Civic Spatial OS',
-      dataMode: 'demo_with_live_local_persistence',
+      service: 'URBANIX CityPulse Platform',
+      dataMode: dbStatus.mode,
+      persistence: dbStatus,
       latencyMs: elapsedMs,
       checkedAtIso: new Date().toISOString(),
       coverage: {

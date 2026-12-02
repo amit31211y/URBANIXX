@@ -20,7 +20,6 @@ import {
   ShieldCheck,
   Sparkles,
   ThumbsUp,
-  Trophy,
   X,
   XCircle,
 } from 'lucide-react';
@@ -252,7 +251,6 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
   onSetDroppedPin,
   onFocusMap,
   onOpenFull2DIssueMap,
-  onOpenFullLeaderboard,
   onReportCreated,
   onReportUpdated,
   initialTab = 'roadtrace',
@@ -298,6 +296,8 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [privacyConsent, setPrivacyConsent] = useState(false);
+  const [busyRepairFeedbackId, setBusyRepairFeedbackId] = useState<string | null>(null);
   const [category, setCategory] = useState<IssueCategory>('road_pothole');
   const [corridorIdx, setCorridorIdx] = useState(0);
   const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhotoItem[]>([]);
@@ -641,6 +641,10 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
       setSubmitBanner('Remove flagged non-road photos before submitting.');
       return;
     }
+    if (!privacyConsent) {
+      setSubmitBanner('Please accept the DPDP privacy & 90-day media retention notice before submitting.');
+      return;
+    }
     setSubmitting(true);
     setSubmitBanner(null);
     try {
@@ -651,11 +655,12 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: cleanTitle,
-          description: `${cleanDescription} [${uploadedPhotos.length} photo(s)${geoTaggedCount > 0 ? ' • Auto Geo-Tagged' : ''} • ${effectiveReportCoord[1].toFixed(5)}°N, ${effectiveReportCoord[0].toFixed(5)}°E]`,
+          description: `${cleanDescription} [${uploadedPhotos.length} photo(s)${geoTaggedCount > 0 ? ' • Auto Geo-Tagged' : ''}]`,
           category,
           corridor: effectiveReportLocationLabel,
           coordinate: effectiveReportCoord,
           photoDataUrl: primaryPhoto?.startsWith('data:image/') ? primaryPhoto : null,
+          privacyConsentAccepted: true,
         }),
       });
       const data = await res.json();
@@ -679,12 +684,41 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
         setSubmitBanner(`✓ ${data.report.id} · ${localizeDomainText(effectiveReportLocationLabel, locale)}`);
         setTitle('');
         setDescription('');
+        setPrivacyConsent(false);
         setUploadedPhotos([]);
       }
     } catch {
       setSubmitBanner('Network error while submitting report.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCitizenRepairFeedback = async (reportId: string, worked: boolean) => {
+    setBusyRepairFeedbackId(reportId);
+    try {
+      const res = await fetch(`/api/reports/${reportId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'citizen_confirm_repair',
+          worked,
+          note: worked
+            ? 'Citizen confirmed on-site that the road defect is fixed.'
+            : 'Citizen reported the defect is NOT fixed — automatically reopened for re-inspection.',
+        }),
+      });
+      const data = (await res.json()) as { report?: CivicReport; error?: string };
+      if (res.ok && data.report) {
+        onReportUpdated?.(data.report);
+        setConfirmLimitNote(
+          worked
+            ? `Thank you — confirmed repair on ${reportId}.`
+            : `Reopened ${reportId} automatically for officer re-inspection.`
+        );
+      }
+    } finally {
+      setBusyRepairFeedbackId(null);
     }
   };
 
@@ -803,7 +837,7 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
             [
               { id: 'roadtrace', label: copy.cpTabMemory },
               { id: 'report', label: copy.cpTabReport },
-              { id: 'leaderboard', label: copy.cpTabLeaderboard },
+              { id: 'leaderboard', label: 'Packages' },
               { id: 'track', label: `${copy.cpTabReports} (${reports.length})` },
             ] as Array<{ id: RoadsWorkspaceTab; label: string }>
           ).map((t) => (
@@ -1463,9 +1497,27 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
               />
             )}
 
+            {/* DPDP Privacy & Consent Notice (90-day retention, face/plate blur, no public phone numbers) */}
+            <label
+              className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-[10.5px] leading-snug ${subBoxBg} ${mutedText}`}
+            >
+              <input
+                type="checkbox"
+                checked={privacyConsent}
+                onChange={(e) => setPrivacyConsent(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#0F766E]"
+              />
+              <span>
+                <strong className={titleText}>Privacy &amp; Consent (DPDP Ready):</strong> I consent
+                to storing this civic photo &amp; corridor location for road verification. Uploaded
+                photos are privacy-blurred for faces/plates, raw media is retained up to 90 days,
+                and exact home coordinates / phone numbers are never published.
+              </span>
+            </label>
+
             <button
               type="submit"
-              disabled={submitting || hasBlockedPrankPhoto}
+              disabled={submitting || hasBlockedPrankPhoto || !privacyConsent}
               className="h-11 w-full rounded-xl bg-[#0F766E] text-xs font-extrabold text-white hover:bg-[#0D625B] disabled:opacity-50"
             >
               {submitting ? copy.cpSubmitting : copy.cpSubmitReport}
@@ -1508,32 +1560,19 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
           </form>
         )}
 
-        {/* TAB 3: GAME-STYLE PODIUM LEADERBOARD */}
+        {/* TAB 3: ANONYMISED ROAD PACKAGES & RELIABILITY (NO PUBLIC NAMED-FIRM LEADERBOARD) */}
         {tab === 'leaderboard' && (
           <div className="space-y-3.5">
-            {onOpenFullLeaderboard && (
-              <button
-                type="button"
-                onClick={onOpenFullLeaderboard}
-                className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-gradient-to-r from-[#0d7480] to-emerald-700 px-3.5 py-2.5 text-left text-xs font-bold text-white shadow-sm hover:opacity-95"
-              >
-                <span className="flex items-center gap-2">
-                  <Trophy className="h-4 w-4 text-amber-300" />
-                  <span>Open Full-Screen Game Leaderboard (9 Authentic Contractors)</span>
-                </span>
-                <ChevronRight className="h-4 w-4 shrink-0" />
-              </button>
-            )}
             <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#0F2422] via-[#132E2B] to-[#0B1918] p-4 text-white shadow-md">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Trophy className="h-5 w-5 text-amber-300" />
+                  <ShieldCheck className="h-5 w-5 text-emerald-300" />
                   <div>
                     <h3 className="text-sm font-extrabold tracking-tight">
-                      {copy.cpLeaderboardTitle}
+                      Anonymised Road Packages &amp; Work-Order DLP
                     </h3>
                     <p className="text-[10.5px] text-emerald-200/80">
-                      {copy.cpClickContractorHint}
+                      Contractors are anonymised (Contractor A–I) until linked to signed KPPP work orders.
                     </p>
                   </div>
                 </div>
@@ -1943,7 +1982,55 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
                   <h3 className={`text-xs font-bold ${titleText}`}>{r.title}</h3>
                   <p className={`text-[11px] ${mutedText}`}>
                     {localizeDomainText(r.corridor, locale)} • {copy.cpPriority} {priority}/100
+                    {(r.reopenedCount ?? 0) > 0 && (
+                      <span className="ml-1.5 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-500">
+                        Reopened ×{r.reopenedCount}
+                      </span>
+                    )}
                   </p>
+
+                  {/* CLOSE THE FRAUD LOOP: CITIZEN POST-REPAIR CONFIRMATION & AUTO-REOPEN */}
+                  {r.status === 'resolved' && (
+                    <div
+                      className={`rounded-xl border p-2.5 text-[11px] space-y-1.5 ${
+                        r.citizenRepairConfirmed
+                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                      }`}
+                    >
+                      {r.citizenRepairConfirmed ? (
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Citizen Confirmed Fixed on Site</span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="font-bold">
+                            Did the repair actually fix this issue on site?
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyRepairFeedbackId === r.id}
+                              onClick={() => handleCitizenRepairFeedback(r.id, true)}
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                              ✓ Yes — Fixed
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyRepairFeedbackId === r.id}
+                              onClick={() => handleCitizenRepairFeedback(r.id, false)}
+                              className="rounded-lg bg-rose-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+                            >
+                              ✗ Not Fixed (Auto-Reopen)
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between pt-1">
                     <button
                       type="button"

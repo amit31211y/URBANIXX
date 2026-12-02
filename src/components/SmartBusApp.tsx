@@ -454,6 +454,14 @@ export const SmartBusApp = React.memo(function SmartBusApp({
 
       {/* Scrollable Body */}
       <div className="fast-scroll flex-1 space-y-3.5 p-4">
+        {/* DEMO SAFETY DISCLOSURE BANNER */}
+        <div
+          role="note"
+          className="rounded-xl border border-amber-500/45 bg-amber-500/12 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-200"
+        >
+          Demo only — simulated city bus positions &amp; timings. Call 108 directly in an emergency.
+        </div>
+
         {/* CITY-WIDE EASY JOURNEY FINDER (ALL 36 DAVANGERE WARDS + 26 BUS STOPS) */}
         <div className={`rounded-2xl border p-3.5 space-y-3 ${cardBg}`}>
           <div className="flex items-center justify-between gap-2">

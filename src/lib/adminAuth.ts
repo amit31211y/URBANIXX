@@ -17,6 +17,7 @@ import path from 'node:path';
 import { cookies } from 'next/headers';
 import { readJsonAtomic, updateJsonAtomic } from './atomicStore';
 import { getRuntimeDataDir } from './runtimeDataDir';
+import { isSupabaseConfigured, sbInsertAuditLog, sbListAuditLogs } from './supabaseDb';
 
 export type AdminRole = 'super_admin' | 'civic_officer' | 'transport_operator' | 'auditor';
 
@@ -47,10 +48,19 @@ const SESSION_TTL_MS = 1000 * 60 * 60 * 4; // 4-hour short session
 const DATA_DIR = getRuntimeDataDir();
 const AUDIT_PATH = path.join(DATA_DIR, 'admin-audit-log.json');
 
-// Server-only signing secret (override via process.env.ADMIN_SESSION_SECRET in production)
-const SERVER_SECRET =
-  process.env.ADMIN_SESSION_SECRET ||
-  'davangere-one-server-hmac-secret-2026-code-of-duty-do-not-expose-to-client';
+// Server-only signing secret loaded strictly from environment variables.
+// In non-production dev/test only, falls back to an ephemeral per-process random secret
+// (never a committed static string).
+const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
+
+export function getAdminSigningSecret(): string {
+  const envSecret = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('ADMIN_SESSION_SECRET environment variable must be configured in production.');
+  }
+  return EPHEMERAL_DEV_SECRET;
+}
 
 // In-memory revoked session JTIs (cleared automatically when expired)
 const revokedJtis = new Map<string, number>();
@@ -82,41 +92,74 @@ function hashPassword(password: string, salt: string): string {
   return crypto.scryptSync(password, salt, 32).toString('hex');
 }
 
-const DEMO_OFFICER_ACCOUNTS: StoredOfficerAccount[] = [
-  {
-    userId: 'off-dcc-01',
-    email: 'officer@davangere.gov.in',
-    passwordSalt: 'dvg-salt-dcc-01',
-    passwordHash: hashPassword('DvgAdmin@2026', 'dvg-salt-dcc-01'),
-    displayName: 'DCC Field Engineer (Officer)',
-    role: 'civic_officer',
-    department: 'DCC Roads, SWM & DSCL Smart City Wing',
-  },
-  {
-    userId: 'admin-cod-01',
-    email: 'superadmin@davangere.gov.in',
-    passwordSalt: 'dvg-salt-super-01',
-    passwordHash: hashPassword('CodeOfDuty@2026', 'dvg-salt-super-01'),
-    displayName: 'ICCC Super Administrator',
-    role: 'super_admin',
-    department: 'Davangere Smart City ICCC HQ',
-  },
-  {
-    userId: 'trans-ksrtc-01',
-    email: 'transit@davangere.gov.in',
-    passwordSalt: 'dvg-salt-trans-01',
-    passwordHash: hashPassword('Transit@2026', 'dvg-salt-trans-01'),
-    displayName: 'Davangere Transit & 108 Supervisor',
-    role: 'transport_operator',
-    department: 'Davangere City Bus & Emergency Corridor Ops',
-  },
-];
+/**
+ * Loads authorized municipal accounts strictly from server environment variables
+ * (`ADMIN_SUPER_EMAIL/PASSWORD`, `ADMIN_OFFICER_EMAIL/PASSWORD`, `ADMIN_TRANSIT_EMAIL/PASSWORD`).
+ * Zero hardcoded credentials are committed in source code.
+ */
+function loadConfiguredOfficerAccounts(): StoredOfficerAccount[] {
+  const accounts: StoredOfficerAccount[] = [];
+  const specs: Array<{
+    userId: string;
+    emailEnv: string;
+    passEnv: string;
+    salt: string;
+    displayName: string;
+    role: AdminRole;
+    department: string;
+  }> = [
+    {
+      userId: 'admin-super-01',
+      emailEnv: 'ADMIN_SUPER_EMAIL',
+      passEnv: 'ADMIN_SUPER_PASSWORD',
+      salt: 'urx-salt-super-01',
+      displayName: 'ICCC Super Administrator',
+      role: 'super_admin',
+      department: 'Davangere Smart City ICCC HQ',
+    },
+    {
+      userId: 'off-dcc-01',
+      emailEnv: 'ADMIN_OFFICER_EMAIL',
+      passEnv: 'ADMIN_OFFICER_PASSWORD',
+      salt: 'urx-salt-dcc-01',
+      displayName: 'DCC Field Engineer (Officer)',
+      role: 'civic_officer',
+      department: 'DCC Roads, SWM & DSCL Smart City Wing',
+    },
+    {
+      userId: 'trans-ops-01',
+      emailEnv: 'ADMIN_TRANSIT_EMAIL',
+      passEnv: 'ADMIN_TRANSIT_PASSWORD',
+      salt: 'urx-salt-trans-01',
+      displayName: 'Davangere Transit & 108 Supervisor',
+      role: 'transport_operator',
+      department: 'Davangere City Bus & Emergency Corridor Ops',
+    },
+  ];
+
+  for (const spec of specs) {
+    const email = process.env[spec.emailEnv]?.trim().toLowerCase();
+    const pass = process.env[spec.passEnv]?.trim();
+    if (email && pass) {
+      accounts.push({
+        userId: spec.userId,
+        email,
+        passwordSalt: spec.salt,
+        passwordHash: hashPassword(pass, spec.salt),
+        displayName: spec.displayName,
+        role: spec.role,
+        department: spec.department,
+      });
+    }
+  }
+  return accounts;
+}
 
 const SEED_AUDIT_ENTRIES: AuditLogEntry[] = [
   {
     id: 'AUD-1001',
     timestamp: '2026-11-28T09:14:22.000Z',
-    actor: 'officer@davangere.gov.in',
+    actor: 'dcc-field-officer',
     role: 'civic_officer',
     action: 'review_report',
     targetId: 'REP-DVG-101',
@@ -139,7 +182,8 @@ const SEED_AUDIT_ENTRIES: AuditLogEntry[] = [
 
 export function authenticateOfficer(email: string, password: string): AdminSession | null {
   const cleanEmail = email.trim().toLowerCase();
-  const account = DEMO_OFFICER_ACCOUNTS.find((a) => a.email === cleanEmail);
+  const accounts = loadConfiguredOfficerAccounts();
+  const account = accounts.find((a) => a.email === cleanEmail);
   if (!account) return null;
 
   const candidateHash = hashPassword(password, account.passwordSalt);
@@ -165,7 +209,7 @@ export function authenticateOfficer(email: string, password: string): AdminSessi
 export function signAdminSession(session: AdminSession): string {
   const payloadB64 = Buffer.from(JSON.stringify(session), 'utf8').toString('base64url');
   const sig = crypto
-    .createHmac('sha256', SERVER_SECRET)
+    .createHmac('sha256', getAdminSigningSecret())
     .update(payloadB64)
     .digest('base64url');
   return `${payloadB64}.${sig}`;
@@ -178,10 +222,15 @@ export function verifyAdminSessionToken(token: string | undefined | null): Admin
   const [payloadB64, sig] = parts;
   if (!payloadB64 || !sig) return null;
 
-  const expectedSig = crypto
-    .createHmac('sha256', SERVER_SECRET)
-    .update(payloadB64)
-    .digest('base64url');
+  let expectedSig: string;
+  try {
+    expectedSig = crypto
+      .createHmac('sha256', getAdminSigningSecret())
+      .update(payloadB64)
+      .digest('base64url');
+  } catch {
+    return null;
+  }
 
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
@@ -239,6 +288,10 @@ export function isSuperAdmin(session: AdminSession | null): boolean {
 }
 
 export async function listAuditLogs(): Promise<AuditLogEntry[]> {
+  if (isSupabaseConfigured()) {
+    const remote = await sbListAuditLogs(80);
+    if (remote && remote.length > 0) return remote;
+  }
   const parsed = await readJsonAtomic<AuditLogEntry[]>(
     AUDIT_PATH,
     () => [...SEED_AUDIT_ENTRIES],
@@ -250,7 +303,7 @@ export async function listAuditLogs(): Promise<AuditLogEntry[]> {
 export async function appendAuditLog(
   entry: Omit<AuditLogEntry, 'id' | 'timestamp'>
 ): Promise<AuditLogEntry> {
-  return updateJsonAtomic<AuditLogEntry[], AuditLogEntry>(
+  const created = await updateJsonAtomic<AuditLogEntry[], AuditLogEntry>(
     AUDIT_PATH,
     () => [...SEED_AUDIT_ENTRIES],
     (existing) => {
@@ -264,4 +317,8 @@ export async function appendAuditLog(
       return { next, result: fullEntry };
     }
   );
+  if (isSupabaseConfigured()) {
+    await sbInsertAuditLog(created);
+  }
+  return created;
 }

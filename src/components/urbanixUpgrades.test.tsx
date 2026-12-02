@@ -126,23 +126,19 @@ describe('URBANIX Upgrades Verification (i18n, 108 Zero-Typing SOS, Direct Numbe
     expect(getLandingCopy('en').navPrimaryCta).toBe('Open city simulator');
   });
 
-  it('renders Full-Width Game Leaderboard (9 authentic Davangere contractors) and Official Records Portal (zero fake phones)', () => {
+  it('renders anonymised Contractor A-I records (no public named-firm leaderboard) and Official Records Portal', () => {
     const lbHtml = renderToStaticMarkup(
       <ThemeProvider>
         <GameLeaderboardView locale="en" onLocateRoadOnMap={() => {}} />
       </ThemeProvider>
     );
-    expect(lbHtml).toContain('Udayshivakumar Infra Limited (UIPL)');
-    expect(lbHtml).toContain('KVR Group');
-    expect(lbHtml).toContain('PNC Infratech Limited');
-    expect(lbHtml).toContain('IRCON International Limited');
-    expect(lbHtml).toContain('Manjappa Harvi');
-    expect(lbHtml).toContain('Sri Laxmi Construction');
-    // Authentic company & authority logos on leaderboard
-    expect(lbHtml).toContain('/real-media/logos/pnc-infratech-logo.png');
-    expect(lbHtml).toContain('/real-media/logos/ircon-logo.png');
-    expect(lbHtml).toContain('/real-media/logos/uipl-logo.png');
-    expect(lbHtml).toContain('/real-media/logos/kvr-group-logo.png');
+    expect(lbHtml).toContain('Contractor A');
+    expect(lbHtml).toContain('Contractor B');
+    expect(lbHtml).toContain('Contractor C');
+    expect(lbHtml).toContain('Contractor D');
+    expect(lbHtml).toContain('Contractor E');
+    expect(lbHtml).toContain('Contractor G');
+    // Authority seals only (no unverified named corporate firms)
     expect(lbHtml).toContain('/real-media/logos/dscl-logo.png');
     expect(lbHtml).toContain('/real-media/logos/nhai-logo.png');
 

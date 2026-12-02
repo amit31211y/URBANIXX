@@ -21,6 +21,11 @@ import {
 } from '@/domain/roadtraceEngine';
 import { readJsonAtomic, withFileLock, writeJsonAtomic } from './atomicStore';
 import { getRuntimeDataDir } from './runtimeDataDir';
+import {
+  isSupabaseConfigured,
+  sbGetRoadtraceState,
+  sbSaveRoadtraceState,
+} from './supabaseDb';
 
 const DATA_DIR = getRuntimeDataDir();
 const STORE_PATH = path.join(DATA_DIR, 'roadtrace-runtime.json');
@@ -42,7 +47,12 @@ function createInitialState(): RoadtraceState {
 }
 
 export async function getRoadtraceState(): Promise<RoadtraceState> {
-  const parsed = await readJsonAtomic<Partial<RoadtraceState>>(STORE_PATH, createInitialState, 1500);
+  const remoteParsed = isSupabaseConfigured()
+    ? await sbGetRoadtraceState<Partial<RoadtraceState>>()
+    : null;
+  const parsed =
+    remoteParsed ??
+    (await readJsonAtomic<Partial<RoadtraceState>>(STORE_PATH, createInitialState, 1500));
   if (Array.isArray(parsed.sections) && parsed.sections.length > 0) {
     const demoById = new Map(DEMO_ROAD_SECTIONS.map((s) => [s.id, s]));
     const mergedSections: RoadSection[] = parsed.sections.map((sec) => {
@@ -93,6 +103,9 @@ export async function getRoadtraceState(): Promise<RoadtraceState> {
 
 async function saveRoadtraceState(state: RoadtraceState): Promise<void> {
   await writeJsonAtomic(STORE_PATH, state);
+  if (isSupabaseConfigured()) {
+    await sbSaveRoadtraceState(state);
+  }
 }
 
 export async function reportRecurrenceOnSection(params: {
