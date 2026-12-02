@@ -48,8 +48,14 @@ export const viewport: Viewport = {
   ],
 };
 
+const siteOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : process.env.VERCEL_URL
+  ? `https://${process.env.VERCEL_URL}`
+  : 'http://localhost:3000';
+
 export const metadata: Metadata = {
-  metadataBase: new URL('http://localhost:3000'),
+  metadataBase: new URL(siteOrigin),
   title: 'URBANIX — Davangere Civic Operations & Geospatial Platform',
   description:
     'Live 3D/2D geospatial command centre & Android/iOS citizen app for Davangere: road repair memory, authentic KPPP contractor accountability, 36-ward city bus tracker, zero-typing 108 emergency triage, and morning waste tipper radar.',

@@ -11,8 +11,9 @@ import { verifyReportSubmission } from '@/domain/reportAiVerifier';
 import type { CivicReport, GarbageVulnerablePoint } from '@/domain/types';
 import type { MissedCollectionTicket, WasteOpsOverrideState } from '@/domain/wasteTypes';
 import { createReport } from './communityStore';
+import { getRuntimeDataDir } from './runtimeDataDir';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const MISSED_PATH = path.join(DATA_DIR, 'waste-missed-runtime.json');
 const OPS_PATH = path.join(DATA_DIR, 'waste-ops-runtime.json');
 const GVP_PATH = path.join(DATA_DIR, 'waste-gvp-runtime.json');

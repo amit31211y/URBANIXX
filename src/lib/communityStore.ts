@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { getRuntimeDataDir } from './runtimeDataDir';
 import { DAVANGERE_CENTER, SEED_DEMO_REPORTS } from '@/data/davangereGeo';
 import {
   classifyIndianRoadDefect,
@@ -17,7 +18,7 @@ import type {
   ReportStatus,
 } from '@/domain/types';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const STORE_PATH = path.join(DATA_DIR, 'community-runtime.json');
 
 export const MediaTelemetrySchema = z

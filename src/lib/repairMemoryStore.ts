@@ -5,8 +5,9 @@ import {
   SEED_DEMO_REPAIR_HISTORY,
   type RepairMemoryRecord,
 } from '@/domain/repairMemoryEngine';
+import { getRuntimeDataDir } from './runtimeDataDir';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const REPAIR_STORE_PATH = path.join(DATA_DIR, 'repair-memory-runtime.json');
 
 export const RecordRepairSchema = z.object({

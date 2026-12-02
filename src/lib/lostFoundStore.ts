@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { SEED_LOST_FOUND } from '@/data/davangereGeo';
 import type { CivicReport, LostFoundItem } from '@/domain/types';
 import { createAuthorityLostFoundNotice } from './communityStore';
+import { getRuntimeDataDir } from './runtimeDataDir';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const STORE_PATH = path.join(DATA_DIR, 'lost-found-runtime.json');
 
 export const CreateLostFoundSchema = z.object({

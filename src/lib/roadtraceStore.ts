@@ -20,8 +20,9 @@ import {
   type RepairRecord,
   type RoadSection,
 } from '@/domain/roadtraceEngine';
+import { getRuntimeDataDir } from './runtimeDataDir';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const STORE_PATH = path.join(DATA_DIR, 'roadtrace-runtime.json');
 
 export interface RoadtraceState {

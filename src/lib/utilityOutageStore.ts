@@ -3,8 +3,9 @@ import path from 'node:path';
 import { z } from 'zod';
 import { DAVANGERE_WASTE_STREETS, SEED_UTILITY_NOTICES } from '@/data/davangereWasteData';
 import type { UtilityOutageNotice } from '@/domain/wasteTypes';
+import { getRuntimeDataDir } from './runtimeDataDir';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const STORE_PATH = path.join(DATA_DIR, 'utility-outages-runtime.json');
 
 export const CreateUtilityNoticeSchema = z.object({

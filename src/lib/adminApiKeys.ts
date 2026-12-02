@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { getRuntimeDataDir } from './runtimeDataDir';
 
 export type KeyOrigin = 'vault' | 'env' | 'not_configured';
 
@@ -47,7 +48,7 @@ interface AdminApiKeysStore {
   partnerKeys: IssuedPartnerApiKey[];
 }
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const KEYS_PATH = path.join(DATA_DIR, 'admin-api-keys.json');
 
 function defaultStore(): AdminApiKeysStore {

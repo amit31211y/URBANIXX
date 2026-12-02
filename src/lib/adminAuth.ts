@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cookies } from 'next/headers';
+import { getRuntimeDataDir } from './runtimeDataDir';
 
 export type AdminRole = 'super_admin' | 'civic_officer' | 'transport_operator' | 'auditor';
 
@@ -38,7 +39,7 @@ export interface AuditLogEntry {
 
 export const ADMIN_COOKIE_NAME = 'dvg_one_admin_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 4; // 4-hour short session
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = getRuntimeDataDir();
 const AUDIT_PATH = path.join(DATA_DIR, 'admin-audit-log.json');
 
 // Server-only signing secret (override via process.env.ADMIN_SESSION_SECRET in production)
