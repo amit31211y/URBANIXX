@@ -1,21 +1,18 @@
 'use client';
+/* eslint-disable @next/next/no-img-element */
 
 import React, { useMemo, useState } from 'react';
 import {
-  Building2,
+  BadgeCheck,
   Clock,
   ExternalLink,
   FileCheck2,
-  Globe,
-  Hospital,
   Mail,
   MapPin,
   MessageSquare,
   Phone,
   Search,
   ShieldCheck,
-  Siren,
-  Zap,
 } from 'lucide-react';
 import {
   OFFICIAL_DAVANGERE_RECORDS,
@@ -58,7 +55,7 @@ export function OfficialRecordsPortal({
         search: 'ಕಚೇರಿ, ಆಸ್ಪತ್ರೆ, ಸಂಖ್ಯೆ ಅಥವಾ ವಿಳಾಸ ಹುಡುಕಿ...',
         callNow: 'ಕರೆ ಮಾಡಿ',
         openPortal: 'ಅಧಿಕೃತ ಪೋರ್ಟಲ್',
-        verifiedBadge: 'ಪರಿಶೀಲಿತ ಅಧಿಕೃತ ದಾಖಲೆ',
+        verifiedBadge: 'ಅಧಿಕೃತ ಪರಿಶೀಲಿತ ದಾಖಲೆ',
         openArena: 'ಗುತ್ತಿಗೆದಾರರ ಲೀಡರ್‌ಬೋರ್ಡ್ ತೆರೆಯಿರಿ →',
       };
     }
@@ -95,7 +92,7 @@ export function OfficialRecordsPortal({
       search: 'Search office, hospital, phone number or address...',
       callNow: 'Call',
       openPortal: 'Official Portal',
-      verifiedBadge: 'VERIFIED OFFICIAL RECORD',
+      verifiedBadge: 'AUTHENTICATED PUBLIC RECORD',
       openArena: 'Open Contractor Leaderboard →',
     };
   }, [locale]);
@@ -109,6 +106,8 @@ export function OfficialRecordsPortal({
         rec.name.toLowerCase().includes(q) ||
         rec.knName.toLowerCase().includes(q) ||
         rec.hiName.toLowerCase().includes(q) ||
+        rec.authorityHeader.toLowerCase().includes(q) ||
+        rec.recordCode.toLowerCase().includes(q) ||
         rec.roleOrService.toLowerCase().includes(q) ||
         rec.primaryPhone.toLowerCase().includes(q) ||
         rec.address.toLowerCase().includes(q)
@@ -124,41 +123,53 @@ export function OfficialRecordsPortal({
     ? 'border-white/10 bg-[#0d151c] text-slate-300'
     : 'border-[#1f3038]/10 bg-[#f7f9fa] text-[#3a4b53]';
 
-  const catIcon = (cat: OfficialRecordCategory) => {
-    switch (cat) {
-      case 'municipal':
-        return Building2;
-      case 'hospitals':
-        return Hospital;
-      case 'emergency':
-        return Siren;
-      case 'transit_utilities':
-        return Zap;
-      case 'portals':
-        return Globe;
-    }
-  };
-
   return (
     <div className={`fast-scroll h-full w-full ${pageBg}`}>
       <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* HEADER */}
+        {/* AUTHENTICATED INSTITUTIONAL HEADER */}
         <div
-          className={`rounded-2xl border p-5 sm:p-6 ${
+          className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 ${
             isDark
-              ? 'border-teal-500/25 bg-gradient-to-br from-[#0f1d24] via-[#121c24] to-[#0b1116]'
-              : 'border-[#0d7480]/20 bg-gradient-to-br from-white via-[#eef6f7] to-white shadow-xs'
+              ? 'border-teal-500/30 bg-gradient-to-br from-[#0f1d24] via-[#121c24] to-[#0b1116]'
+              : 'border-[#0d7480]/25 bg-gradient-to-br from-white via-[#eef6f7] to-white shadow-xs'
           }`}
         >
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-3xl space-y-2">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-3 py-1 text-[11px] font-bold tracking-wider text-emerald-700 dark:text-emerald-300">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>{ui.eyebrow}</span>
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+              {/* Official State & Smart City Seals */}
+              <div className="flex shrink-0 items-center gap-2.5">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-black/10">
+                  <img
+                    src="/real-media/logos/karnataka-govt-seal.png"
+                    alt="Government of Karnataka Official Emblem"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-black/10">
+                  <img
+                    src="/real-media/logos/dscl-logo.png"
+                    alt="Davanagere Smart City Limited Official Seal"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
               </div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{ui.title}</h1>
-              <p className="text-sm leading-relaxed opacity-80">{ui.subtitle}</p>
+
+              <div className="max-w-3xl space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-bold tracking-wider text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>{ui.eyebrow}</span>
+                  </span>
+                  <span className="hud-mono inline-flex items-center gap-1 rounded-full bg-[#0d7480]/12 px-2.5 py-1 text-[10px] font-bold text-[#0d7480] dark:bg-[#14b8a6]/15 dark:text-[#14b8a6]">
+                    <BadgeCheck className="h-3.5 w-3.5" />
+                    VERIFIED .GOV.IN / .NIC.IN / HOSPITAL REGISTRIES
+                  </span>
+                </div>
+                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{ui.title}</h1>
+                <p className="text-sm leading-relaxed opacity-80">{ui.subtitle}</p>
+              </div>
             </div>
+
             <button
               type="button"
               onClick={onOpenLeaderboard}
@@ -212,96 +223,127 @@ export function OfficialRecordsPortal({
           </div>
         </div>
 
-        {/* VERIFIED OFFICIAL CONTACTS GRID */}
+        {/* AUTHENTICATED OFFICIAL CONTACTS GRID */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((rec) => {
-            const Icon = catIcon(rec.category);
             const displayName =
               locale === 'kn' ? rec.knName : locale === 'hi' ? rec.hiName : rec.name;
+            const isWideLogo = rec.id === 'rec-nhai';
             return (
               <div
                 key={rec.id}
-                className={`flex flex-col justify-between rounded-2xl border p-4 space-y-3.5 transition hover:border-[#0d7480] ${cardCls}`}
+                className={`flex flex-col justify-between overflow-hidden rounded-2xl border transition hover:border-[#0d7480] hover:shadow-md ${cardCls}`}
               >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0d7480]/12 text-[#0d7480] dark:bg-[#14b8a6]/15 dark:text-[#14b8a6]">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                      {ui.verifiedBadge}
-                    </span>
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-bold leading-snug">{displayName}</h2>
-                    {locale !== 'en' && (
-                      <div className="text-[11px] opacity-65">{rec.name}</div>
-                    )}
-                    <p className="mt-1 text-xs leading-relaxed opacity-80">{rec.roleOrService}</p>
-                  </div>
+                {/* Institutional Seal Ribbon */}
+                <div
+                  className={`flex items-center justify-between gap-2 border-b px-4 py-2 ${
+                    isDark
+                      ? 'border-white/10 bg-[#0d1820]'
+                      : 'border-[#1f3038]/10 bg-[#f0f6f7]'
+                  }`}
+                >
+                  <span className="truncate text-[9.5px] font-extrabold tracking-wider text-[#0d7480] dark:text-[#5eead4]">
+                    {rec.authorityHeader}
+                  </span>
+                  <span className="hud-mono shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-extrabold text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300">
+                    {rec.recordCode}
+                  </span>
                 </div>
 
-                <div className={`space-y-1.5 rounded-xl border p-3 text-xs ${subtleCls}`}>
-                  <div className="flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" />
-                    <span>{rec.address}</span>
-                  </div>
-                  <div className="flex items-center gap-2 opacity-80">
-                    <Clock className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                    <span>{rec.hours}</span>
-                  </div>
-                  {rec.email && (
-                    <a
-                      href={`mailto:${rec.email}`}
-                      className="flex items-center gap-2 text-[#0d7480] hover:underline dark:text-[#14b8a6]"
+                <div className="flex flex-1 flex-col justify-between space-y-3.5 p-4">
+                  {/* Real Institutional Emblem + Verified Title */}
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-black/15 ${
+                        isWideLogo ? 'h-14 w-24' : 'h-14 w-14'
+                      }`}
                     >
-                      <Mail className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{rec.email}</span>
-                    </a>
-                  )}
-                  {rec.whatsapp && (
-                    <div className="flex items-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400">
-                      <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                      <span className="hud-mono">Official WhatsApp: {rec.whatsapp}</span>
+                      <img
+                        src={rec.logoUrl}
+                        alt={`${rec.name} official emblem`}
+                        className="max-h-full max-w-full object-contain"
+                      />
                     </div>
-                  )}
-                </div>
 
-                {/* Click-to-Call & Official Links */}
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-2">
-                    <a
-                      href={toTel(rec.primaryPhone)}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0d7480] px-3 text-xs font-bold text-white hover:opacity-90 dark:bg-[#14b8a6] dark:text-[#071314]"
-                    >
-                      <Phone className="h-3.5 w-3.5" />
-                      <span className="hud-mono">
-                        {ui.callNow} {rec.primaryPhone}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-emerald-700 ring-1 ring-emerald-500/25 dark:text-emerald-300">
+                        <BadgeCheck className="h-3 w-3" />
+                        {ui.verifiedBadge}
                       </span>
-                    </a>
-                    {rec.secondaryPhone && (
+                      <h2 className="text-sm font-bold leading-snug">{displayName}</h2>
+                      {locale !== 'en' && (
+                        <div className="text-[11px] opacity-65">{rec.name}</div>
+                      )}
+                      <p className="text-xs leading-relaxed opacity-80">{rec.roleOrService}</p>
+                    </div>
+                  </div>
+
+                  {/* Verified Address, Hours & Channels */}
+                  <div className={`space-y-1.5 rounded-xl border p-3 text-xs ${subtleCls}`}>
+                    <div className="flex items-start gap-2">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" />
+                      <span>{rec.address}</span>
+                    </div>
+                    <div className="flex items-center gap-2 opacity-80">
+                      <Clock className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                      <span>{rec.hours}</span>
+                    </div>
+                    {rec.email && (
                       <a
-                        href={toTel(rec.secondaryPhone)}
-                        className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold hover:border-[#0d7480] ${cardCls}`}
+                        href={`mailto:${rec.email}`}
+                        className="flex items-center gap-2 text-[#0d7480] hover:underline dark:text-[#14b8a6]"
+                      >
+                        <Mail className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{rec.email}</span>
+                      </a>
+                    )}
+                    {rec.whatsapp && (
+                      <div className="flex items-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400">
+                        <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                        <span className="hud-mono">Official WhatsApp: {rec.whatsapp}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Click-to-Call & Official Source Verification */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={toTel(rec.primaryPhone)}
+                        className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0d7480] px-3 text-xs font-bold text-white hover:opacity-90 dark:bg-[#14b8a6] dark:text-[#071314]"
                       >
                         <Phone className="h-3.5 w-3.5" />
-                        <span className="hud-mono">{rec.secondaryPhone}</span>
+                        <span className="hud-mono">
+                          {ui.callNow} {rec.primaryPhone}
+                        </span>
                       </a>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[10.5px] opacity-70">
-                    <span className="truncate">Source: {rec.verifiedSource}</span>
-                    {rec.officialUrl && (
-                      <a
-                        href={rec.officialUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 font-bold text-[#0d7480] hover:underline dark:text-[#14b8a6]"
-                      >
-                        <span>{ui.openPortal}</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
+                      {rec.secondaryPhone && (
+                        <a
+                          href={toTel(rec.secondaryPhone)}
+                          className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold hover:border-[#0d7480] ${cardCls}`}
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          <span className="hud-mono">{rec.secondaryPhone}</span>
+                        </a>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-current/10 pt-2 text-[10.5px] opacity-75">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-500" />
+                        <span className="truncate">Source: {rec.verifiedSource}</span>
+                      </span>
+                      {rec.officialUrl && (
+                        <a
+                          href={rec.officialUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex shrink-0 items-center gap-1 font-bold text-[#0d7480] hover:underline dark:text-[#14b8a6]"
+                        >
+                          <span>{ui.openPortal}</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -309,18 +351,27 @@ export function OfficialRecordsPortal({
           })}
         </div>
 
-        {/* PUBLIC ROAD CONTRACTS & KPPP PAPERWORK INDEX */}
+        {/* PUBLIC ROAD CONTRACTS & KPPP PAPERWORK INDEX WITH AUTHENTIC LOGOS */}
         <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-bold">
-                <FileCheck2 className="h-5 w-5 text-[#0d7480] dark:text-[#14b8a6]" />
-                <span>Davangere Public Road Tender &amp; DLP Verification Index (KPPP / NHAI)</span>
-              </h2>
-              <p className="mt-0.5 text-xs opacity-75">
-                Direct statutory reference to all {PUBLIC_DAVANGERE_CONTRACTORS.length} publicly
-                documented Davangere road contractors and their Karnataka DLP warranty norms.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-xs ring-1 ring-black/15">
+                <img
+                  src="/real-media/logos/ceg-kppp-logo.png"
+                  alt="Karnataka Public Procurement Portal Seal"
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold">
+                  <FileCheck2 className="h-5 w-5 text-[#0d7480] dark:text-[#14b8a6]" />
+                  <span>Davangere Public Road Tender &amp; DLP Verification Index (KPPP / NHAI)</span>
+                </h2>
+                <p className="mt-0.5 text-xs opacity-75">
+                  Direct statutory reference to all {PUBLIC_DAVANGERE_CONTRACTORS.length} publicly
+                  documented Davangere road contractors and their Karnataka DLP warranty norms.
+                </p>
+              </div>
             </div>
             <a
               href="https://kppp.karnataka.gov.in"
@@ -334,7 +385,7 @@ export function OfficialRecordsPortal({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-current/12 text-[11px] uppercase tracking-wider opacity-70">
                   <th className="py-2.5 pr-4 font-bold">Contractor (Authentic)</th>
@@ -347,15 +398,49 @@ export function OfficialRecordsPortal({
               <tbody className="divide-y divide-current/10">
                 {PUBLIC_DAVANGERE_CONTRACTORS.map((pub) => (
                   <tr key={pub.id} className="hover:bg-current/[0.03]">
-                    <td className="py-3 pr-4 font-bold">{pub.contractorName}</td>
                     <td className="py-3 pr-4">
-                      <span className="rounded bg-[#0d7480]/12 px-2 py-0.5 text-[10.5px] font-bold text-[#0d7480] dark:bg-[#14b8a6]/15 dark:text-[#14b8a6]">
+                      <div className="flex items-center gap-2.5">
+                        {pub.logoUrl ? (
+                          <div className="flex h-9 w-12 shrink-0 items-center justify-center rounded-lg bg-white p-1 shadow-xs ring-1 ring-black/15">
+                            <img
+                              src={pub.logoUrl}
+                              alt={pub.shortName}
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex h-9 w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-amber-500/40 bg-[#0f242c] text-white">
+                            <img
+                              src={pub.authorityLogoUrl}
+                              alt={pub.authority}
+                              className="h-3 w-3 object-contain"
+                            />
+                            <span className="hud-mono text-[8.5px] font-black text-amber-300">
+                              {pub.monogram}
+                            </span>
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-bold">{pub.contractorName}</div>
+                          <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            {pub.registrationClass}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[10.5px] font-extrabold text-slate-900 ring-1 ring-black/15">
+                        <img
+                          src={pub.authorityLogoUrl}
+                          alt={pub.authority}
+                          className="h-3.5 w-3.5 object-contain"
+                        />
                         {pub.authority}
                       </span>
                     </td>
                     <td className="py-3 pr-4 opacity-85">{pub.corridorsWorked.join(' · ')}</td>
                     <td className="py-3 pr-4 font-medium">{pub.disclosedValue}</td>
-                    <td className="py-3 text-emerald-700 dark:text-emerald-400 font-semibold">
+                    <td className="py-3 font-semibold text-emerald-700 dark:text-emerald-400">
                       {pub.standardDlpRule}
                     </td>
                   </tr>

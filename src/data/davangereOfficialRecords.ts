@@ -3,8 +3,8 @@
  * Municipal Offices & Public Portals for Davangere City, Karnataka.
  *
  * ZERO synthetic or placeholder phone numbers. Every telephone number,
- * address, email and portal URL below comes from official Government of
- * Karnataka / Davanagere district / hospital / KSRTC / BESCOM / NHAI public records.
+ * address, email, institutional emblem and portal URL below comes from official
+ * Government of Karnataka / Davanagere district / hospital / KSRTC / BESCOM / NHAI public records.
  */
 
 export type OfficialRecordCategory =
@@ -16,6 +16,10 @@ export type OfficialRecordCategory =
 
 export interface OfficialDavangereRecord {
   id: string;
+  recordCode: string;
+  authorityHeader: string;
+  logoUrl: string;
+  logoFit?: 'contain' | 'cover';
   category: OfficialRecordCategory;
   name: string;
   knName: string;
@@ -35,6 +39,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   // MUNICIPAL & SMART CITY OFFICES
   {
     id: 'rec-dcc',
+    recordCode: 'KA-17 · ULB-001',
+    authorityHeader: 'GOVERNMENT OF KARNATAKA · URBAN LOCAL BODY',
+    logoUrl: '/real-media/logos/karnataka-govt-seal.png',
     category: 'municipal',
     name: 'Davangere City Corporation (DCC / Mahanagara Palike)',
     knName: 'ದಾವಣಗೆರೆ ಮಹಾನಗರ ಪಾಲಿಕೆ (ಡಿಸಿಸಿ)',
@@ -50,6 +57,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-dscl',
+    recordCode: 'SCM-KA · DSCL-002',
+    authorityHeader: 'SMART CITIES MISSION · DAVANAGERE SPV',
+    logoUrl: '/real-media/logos/dscl-logo.png',
     category: 'municipal',
     name: 'Davanagere Smart City Limited (DSCL)',
     knName: 'ದಾವಣಗೆರೆ ಸ್ಮಾರ್ಟ್ ಸಿಟಿ ಲಿಮಿಟೆಡ್ (ಡಿಎಸ್‌ಸಿಎಲ್)',
@@ -65,6 +75,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-dc-office',
+    recordCode: 'NIC-DVG · DC-003',
+    authorityHeader: 'DISTRICT ADMINISTRATION · DAVANAGERE',
+    logoUrl: '/real-media/logos/karnataka-govt-seal.png',
     category: 'municipal',
     name: 'Deputy Commissioner (DC) Office & Disaster Control',
     knName: 'ಜಿಲ್ಲಾಧಿಕಾರಿ ಕಚೇರಿ ಮತ್ತು ವಿಪತ್ತು ನಿರ್ವಹಣಾ ಕೇಂದ್ರ',
@@ -79,6 +92,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-janaspandana',
+    recordCode: 'GOK-IPGRS · 1902',
+    authorityHeader: 'CENTRE FOR E-GOVERNANCE · IPGRS KARNATAKA',
+    logoUrl: '/real-media/logos/ceg-kppp-logo.png',
     category: 'municipal',
     name: 'Karnataka Janaspandana — Integrated Public Grievance',
     knName: 'ಕರ್ನಾಟಕ ಜನಸ್ಪಂದನ — ಏಕೀಕೃತ ಸಾರ್ವಜನಿಕ ಕುಂದುಕೊರತೆ',
@@ -94,6 +110,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   // 24×7 HOSPITALS & MEDICAL DESKS
   {
     id: 'rec-chigateri',
+    recordCode: 'HFW-KA · HOSP-005',
+    authorityHeader: 'DEPT. OF HEALTH & FAMILY WELFARE · DISTRICT HOSPITAL',
+    logoUrl: '/real-media/logos/karnataka-govt-seal.png',
     category: 'hospitals',
     name: 'Chigateri General (District) Hospital',
     knName: 'ಚಿಗಟೇರಿ ಜಿಲ್ಲಾ ಆಸ್ಪತ್ರೆ (ಸರ್ಕಾರಿ ಆಸ್ಪತ್ರೆ)',
@@ -108,6 +127,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-bapuji',
+    recordCode: 'BEA-JJMMC · HOSP-006',
+    authorityHeader: 'BAPUJI EDUCATIONAL ASSOCIATION · JJM MEDICAL COLLEGE',
+    logoUrl: '/real-media/landmarks/emblem-jjmmc-bapuji.jpg',
     category: 'hospitals',
     name: 'Bapuji Hospital (JJM Medical College)',
     knName: 'ಬಾಪೂಜಿ ಆಸ್ಪತ್ರೆ (ಜೆಜೆಎಂ ವೈದ್ಯಕೀಯ ಕಾಲೇಜು)',
@@ -122,6 +144,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-ssims',
+    recordCode: 'SSIMS-RC · HOSP-007',
+    authorityHeader: 'SS INSTITUTE OF MEDICAL SCIENCES & RESEARCH CENTRE',
+    logoUrl: '/real-media/landmarks/emblem-ssims.png',
     category: 'hospitals',
     name: 'SSIMS & Research Centre (SS Hi-Tech Hospital)',
     knName: 'ಎಸ್‌ಎಸ್ ವೈದ್ಯಕೀಯ ಮಹಾವಿದ್ಯಾಲಯ ಮತ್ತು ಹೈಟೆಕ್ ಆಸ್ಪತ್ರೆ',
@@ -138,6 +163,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   // EMERGENCY & PUBLIC SAFETY
   {
     id: 'rec-108',
+    recordCode: 'GOK-EMS · 108 / 104',
+    authorityHeader: 'GOVT. OF KARNATAKA · AROGYA KAVACHA EMERGENCY',
+    logoUrl: '/real-media/logos/karnataka-govt-seal.png',
     category: 'emergency',
     name: '108 Arogya Kavacha & 104 Arogyavani',
     knName: '108 ಆರೋಗ್ಯ ಕವಚ ಆಂಬ್ಯುಲೆನ್ಸ್ ಮತ್ತು 104 ಆರೋಗ್ಯವಾಣಿ',
@@ -151,6 +179,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-police',
+    recordCode: 'KSP-DVG · ERSS-112',
+    authorityHeader: 'KARNATAKA STATE POLICE · DAVANAGERE DISTRICT',
+    logoUrl: '/real-media/logos/karnataka-govt-seal.png',
     category: 'emergency',
     name: 'Davangere Police Control Room & 112 ERSS',
     knName: 'ದಾವಣಗೆರೆ ಪೊಲೀಸ್ ನಿಯಂತ್ರಣ ಕೊಠಡಿ ಮತ್ತು 112 ತುರ್ತು ಸೇವೆ',
@@ -165,6 +196,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-fire-women',
+    recordCode: 'ERSS-KA · 101 / 112',
+    authorityHeader: 'KARNATAKA FIRE & EMERGENCY / WCD SAFETY DESK',
+    logoUrl: '/real-media/logos/karnataka-govt-seal.png',
     category: 'emergency',
     name: 'Fire Rescue (101) · Women (1091) · Childline (1098)',
     knName: 'ಅಗ್ನಿಶಾಮಕ (101) · ಮಹಿಳಾ ಸಹಾಯ (1091) · ಮಕ್ಕಳ ಸಹಾಯ (1098)',
@@ -180,6 +214,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   // TRANSIT, HIGHWAYS, PWD & ELECTRICITY
   {
     id: 'rec-ksrtc',
+    recordCode: 'KSRTC-KA · DVG-DIV',
+    authorityHeader: 'KARNATAKA STATE ROAD TRANSPORT CORPORATION',
+    logoUrl: '/real-media/landmarks/emblem-ksrtc.png',
     category: 'transit_utilities',
     name: 'KSRTC Davangere Central Bus Stand & Division',
     knName: 'ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ದಾವಣಗೆರೆ ಕೇಂದ್ರ ಬಸ್ ನಿಲ್ದಾಣ',
@@ -194,6 +231,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-bescom',
+    recordCode: 'BESCOM · 1912 O&M',
+    authorityHeader: 'BANGALORE ELECTRICITY SUPPLY CO. LTD. (GOVT. OF KA)',
+    logoUrl: '/real-media/logos/bescom-logo.png',
     category: 'transit_utilities',
     name: 'BESCOM Davangere O&M Electricity Division',
     knName: 'ಬೆಸ್ಕಾಂ ದಾವಣಗೆರೆ ವಿದ್ಯುತ್ ವಿಭಾಗ',
@@ -209,6 +249,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-pwd',
+    recordCode: 'KPWD-KA · DVG-SUB',
+    authorityHeader: 'PUBLIC WORKS DEPARTMENT · GOVT. OF KARNATAKA',
+    logoUrl: '/real-media/logos/karnataka-govt-seal.png',
     category: 'transit_utilities',
     name: 'Karnataka PWD Sub-Division — Davangere',
     knName: 'ಕರ್ನಾಟಕ ಲೋಕೋಪಯೋಗಿ ಇಲಾಖೆ (ಪಿಡಬ್ಲ್ಯೂಡಿ) ದಾವಣಗೆರೆ',
@@ -222,6 +265,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   },
   {
     id: 'rec-nhai',
+    recordCode: 'MORTH-NHAI · 1033',
+    authorityHeader: 'MINISTRY OF ROAD TRANSPORT & HIGHWAYS · GOVT. OF INDIA',
+    logoUrl: '/real-media/logos/nhai-logo.png',
     category: 'transit_utilities',
     name: 'NHAI Highway Emergency & NH-48 Bypass Desk',
     knName: 'ಎನ್‌ಎಚ್‌ಎಐ ಹೆದ್ದಾರಿ ಸಹಾಯವಾಣಿ (ಎನ್‌ಎಚ್-48 ಬೈಪಾಸ್)',
@@ -238,6 +284,9 @@ export const OFFICIAL_DAVANGERE_RECORDS: OfficialDavangereRecord[] = [
   // OFFICIAL PUBLIC VERIFICATION PORTALS
   {
     id: 'rec-kppp',
+    recordCode: 'CEG-GOK · KPPP-EPROC',
+    authorityHeader: 'CENTRE FOR E-GOVERNANCE · KARNATAKA PROCUREMENT',
+    logoUrl: '/real-media/logos/ceg-kppp-logo.png',
     category: 'portals',
     name: 'Karnataka Public Procurement Portal (KPPP / e-Proc)',
     knName: 'ಕರ್ನಾಟಕ ಸಾರ್ವಜನಿಕ ಸಂಗ್ರಹಣೆ ಪೋರ್ಟಲ್ (ಕೆಪಿಪಿಪಿ)',

@@ -55,7 +55,12 @@ import type { SceneIdentificationResult } from '@/app/api/ai-verify/route';
 import { ComplaintDossierCard } from '@/components/ComplaintDossierCard';
 import { CityPulseIssueRadarMap } from '@/components/CityPulseIssueRadarMap';
 import { DavangereContractWatchPanel } from '@/components/DavangereContractWatchPanel';
+import {
+  LiveGeoCameraModal,
+  type LiveGeoCameraCaptureResult,
+} from '@/components/LiveGeoCameraModal';
 import { WardAnalyticsPanel } from '@/components/WardAnalyticsPanel';
+import type { GeoTagMetadata } from '@/lib/geoTagPhoto';
 import type { CivicReport, IssueCategory, LngLat, Locale } from '@/domain/types';
 import { useTheme } from '@/i18n/ThemeContext';
 import { getUrbanixCopy, localizeDomainText } from '@/i18n/urbanixUiCopy';
@@ -67,6 +72,7 @@ interface CityPulseRoadsAppProps {
   droppedPin: { coordinate: LngLat; label: string } | null;
   onToggleDropPinMode: (active: boolean) => void;
   onUseCurrentGpsForReport: () => void;
+  onSetDroppedPin?: (pin: { coordinate: LngLat; label: string } | null) => void;
   onFocusMap: (coord: LngLat) => void;
   onOpenFull2DIssueMap?: (coord?: LngLat) => void;
   onOpenFullLeaderboard?: () => void;
@@ -83,6 +89,7 @@ interface UploadedPhotoItem {
   signals: FiveGateImageSignals;
   scene: SceneIdentificationResult | null;
   verdict: FiveGateVerdict | null;
+  geoTag?: GeoTagMetadata | null;
 }
 
 const CORRIDOR_OPTIONS: Array<{ label: string; coord: LngLat; sectionId: string }> = [
@@ -104,7 +111,8 @@ function computeDaysSinceDate(dateStr: string | null): number | null {
 }
 
 async function analyzeImageLocal(
-  file: File
+  file: File,
+  captureSource: 'live_camera' | 'gallery_upload' = 'gallery_upload'
 ): Promise<{ signals: FiveGateImageSignals; previewDataUrl: string }> {
   const bitmap = await createImageBitmap(file);
   const w = Math.min(640, bitmap.width);
@@ -116,6 +124,8 @@ async function analyzeImageLocal(
   ctx.drawImage(bitmap, 0, 0, w, h);
 
   const imgData = ctx.getImageData(0, 0, w, h).data;
+  // Exclude bottom 15% geo-tag watermark strip on live camera captures from pixel defect scoring
+  const maxSampleY = captureSource === 'live_camera' ? Math.max(2, Math.floor(h * 0.84)) : h - 1;
   const step = 4;
   let count = 0;
   let sumLum = 0;
@@ -131,7 +141,7 @@ async function analyzeImageLocal(
   let pocketMinY = h;
   let pocketMaxY = 0;
 
-  for (let y = 1; y < h - 1; y += step) {
+  for (let y = 1; y < maxSampleY; y += step) {
     for (let x = 1; x < w - 1; x += step) {
       const idx = (y * w + x) * 4;
       const r = imgData[idx]!;
@@ -221,12 +231,12 @@ async function analyzeImageLocal(
       syntheticColorRatio: Number((synthCount / Math.max(1, count)).toFixed(3)),
       darkPocketRatio: Number((darkPocketCount / Math.max(1, count)).toFixed(3)),
       dHash: hex,
-      captureSource: 'gallery_upload',
+      captureSource,
       privacyBlurApplied: true,
       fileName: file.name,
       detectedBox,
     },
-    previewDataUrl: canvas.toDataURL('image/jpeg', 0.8),
+    previewDataUrl: canvas.toDataURL('image/jpeg', 0.85),
   };
 }
 
@@ -237,6 +247,7 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
   droppedPin,
   onToggleDropPinMode,
   onUseCurrentGpsForReport,
+  onSetDroppedPin,
   onFocusMap,
   onOpenFull2DIssueMap,
   onOpenFullLeaderboard,
@@ -275,13 +286,12 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
   const [busyConfirmId, setBusyConfirmId] = useState<string | null>(null);
   const [confirmLimitNote, setConfirmLimitNote] = useState<string | null>(null);
 
-  const [title, setTitle] = useState('Deep pothole near bus stop');
-  const [description, setDescription] = useState(
-    'Large asphalt crater causing two-wheelers to swerve during traffic hours.'
-  );
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [category, setCategory] = useState<IssueCategory>('road_pothole');
   const [corridorIdx, setCorridorIdx] = useState(0);
   const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhotoItem[]>([]);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [visionProviderNote, setVisionProviderNote] = useState<string | null>(null);
   const [showSampleTester, setShowSampleTester] = useState(false);
@@ -472,18 +482,26 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
   const verifySinglePhoto = async (
     signals: FiveGateImageSignals,
     dataUrl: string,
-    fileName: string
+    fileName: string,
+    coordOverride?: LngLat,
+    labelOverride?: string,
+    geoTag?: GeoTagMetadata | null
   ): Promise<UploadedPhotoItem> => {
+    const useCoord = coordOverride ?? effectiveReportCoord;
+    const useLabel = labelOverride ?? effectiveReportLocationLabel;
+    const safeTitle = title.trim() || 'Citizen field road defect photo';
+    const safeDesc = description.trim() || 'Submitted via URBANIX CityPulse field report';
+
     try {
       const res = await fetch('/api/ai-verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title,
-          description,
+          title: safeTitle,
+          description: safeDesc,
           selectedCategory: category,
-          corridor: effectiveReportLocationLabel,
-          coordinate: effectiveReportCoord,
+          corridor: useLabel,
+          coordinate: useCoord,
           imageSignals: signals,
           photoDataUrl: dataUrl,
         }),
@@ -498,17 +516,18 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
           signals,
           verdict: data.verdict,
           scene: data.sceneIdentification,
+          geoTag: geoTag ?? null,
         };
       }
     } catch {
       // fallback
     }
     const localVerdict = runFiveGateAiVerification({
-      title,
-      description,
+      title: safeTitle,
+      description: safeDesc,
       selectedCategory: category,
-      corridor: effectiveReportLocationLabel,
-      coordinate: effectiveReportCoord,
+      corridor: useLabel,
+      coordinate: useCoord,
       imageSignals: signals,
     });
     return {
@@ -518,6 +537,7 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
       signals,
       verdict: localVerdict,
       scene: null,
+      geoTag: geoTag ?? null,
     };
   };
 
@@ -527,12 +547,41 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
     setSubmitBanner(null);
     const nextItems: UploadedPhotoItem[] = [];
     for (const file of Array.from(files).slice(0, 5)) {
-      const { signals, previewDataUrl } = await analyzeImageLocal(file);
+      const { signals, previewDataUrl } = await analyzeImageLocal(file, 'gallery_upload');
       const verified = await verifySinglePhoto(signals, previewDataUrl, file.name);
       nextItems.push(verified);
     }
     setUploadedPhotos((prev) => [...prev, ...nextItems].slice(0, 6));
     setAiBusy(false);
+  };
+
+  const handleLiveGeoPhotoCaptured = async (result: LiveGeoCameraCaptureResult) => {
+    setCameraModalOpen(false);
+    setAiBusy(true);
+    setSubmitBanner(null);
+
+    // Automatically pin the report location to the exact captured GPS coordinates
+    onToggleDropPinMode(false);
+    onSetDroppedPin?.({
+      coordinate: result.meta.coordinate,
+      label: result.meta.wardLabel,
+    });
+    onFocusMap(result.meta.coordinate);
+
+    try {
+      const { signals } = await analyzeImageLocal(result.file, 'live_camera');
+      const verified = await verifySinglePhoto(
+        signals,
+        result.dataUrl,
+        result.file.name,
+        result.meta.coordinate,
+        result.meta.wardLabel,
+        result.meta
+      );
+      setUploadedPhotos((prev) => [...prev, verified].slice(0, 6));
+    } finally {
+      setAiBusy(false);
+    }
   };
 
   const handleRunOptionalSample = async (scenario: 'real_pothole' | 'fool_selfie') => {
@@ -572,6 +621,12 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
 
   const handleCreateReport = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanTitle = title.trim();
+    const cleanDescription = description.trim();
+    if (!cleanTitle || !cleanDescription) {
+      setSubmitBanner('Please enter an issue title and description before submitting.');
+      return;
+    }
     if (hasBlockedPrankPhoto) {
       setSubmitBanner('Remove flagged non-road photos before submitting.');
       return;
@@ -580,12 +635,13 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
     setSubmitBanner(null);
     try {
       const primaryPhoto = uploadedPhotos[0]?.dataUrl ?? null;
+      const geoTaggedCount = uploadedPhotos.filter((p) => Boolean(p.geoTag)).length;
       const res = await fetch('/api/reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title,
-          description: `${description} [${uploadedPhotos.length} photo(s) • ${effectiveReportCoord[1].toFixed(5)}°N, ${effectiveReportCoord[0].toFixed(5)}°E]`,
+          title: cleanTitle,
+          description: `${cleanDescription} [${uploadedPhotos.length} photo(s)${geoTaggedCount > 0 ? ' • Auto Geo-Tagged' : ''} • ${effectiveReportCoord[1].toFixed(5)}°N, ${effectiveReportCoord[0].toFixed(5)}°E]`,
           category,
           corridor: effectiveReportLocationLabel,
           coordinate: effectiveReportCoord,
@@ -600,8 +656,8 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
         onToggleDropPinMode(false);
         setLastFiledDossier({
           complaintId: data.report.id,
-          title,
-          description,
+          title: cleanTitle,
+          description: cleanDescription,
           coordinate: effectiveReportCoord,
           locationLabel: effectiveReportLocationLabel,
           photoUrl: primaryVerifiedPhoto?.dataUrl ?? null,
@@ -611,6 +667,8 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
           roadLookup: nearestRoadLookup,
         });
         setSubmitBanner(`✓ ${data.report.id} · ${localizeDomainText(effectiveReportLocationLabel, locale)}`);
+        setTitle('');
+        setDescription('');
         setUploadedPhotos([]);
       }
     } catch {
@@ -1085,29 +1143,51 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
                 accept="image/*"
                 multiple
                 className="hidden"
-                onChange={(e) => handleMultiFileUpload(e.target.files)}
+                onChange={(e) => {
+                  void handleMultiFileUpload(e.target.files);
+                  e.target.value = '';
+                }}
               />
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed text-xs font-bold ${
-                  isDark
-                    ? 'border-teal-500/45 bg-teal-950/30 text-teal-300 hover:bg-teal-950/50'
-                    : 'border-[#0F766E]/45 bg-[#F4FAF9] text-[#0F766E] hover:bg-[#E6F4F1]'
-                }`}
-              >
-                {uploadedPhotos.length > 0 ? (
-                  <>
-                    <Plus className="h-4 w-4" />
-                    {copy.cpAddMorePhotos} ({uploadedPhotos.length}/6)
-                  </>
-                ) : (
-                  <>
-                    <Camera className="h-4 w-4" />
-                    {copy.cpUploadPhotos}
-                  </>
-                )}
-              </button>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setCameraModalOpen(true)}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0D625B]"
+                >
+                  <Camera className="h-4 w-4 shrink-0" />
+                  <span>Live Geo-Tag Camera</span>
+                  <span className="rounded bg-white/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide">
+                    AUTO GPS
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed px-3 text-xs font-bold transition ${
+                    isDark
+                      ? 'border-teal-500/45 bg-teal-950/30 text-teal-300 hover:bg-teal-950/50'
+                      : 'border-[#0F766E]/45 bg-[#F4FAF9] text-[#0F766E] hover:bg-[#E6F4F1]'
+                  }`}
+                >
+                  {uploadedPhotos.length > 0 ? (
+                    <>
+                      <Plus className="h-4 w-4 shrink-0" />
+                      <span>
+                        {copy.cpAddMorePhotos} ({uploadedPhotos.length}/6)
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4 shrink-0" />
+                      <span>Upload Gallery Photos</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className={`mt-1.5 text-[10.5px] ${mutedText}`}>
+                Live Camera automatically locks your GPS coordinates, nearest Davangere ward &amp; IST
+                timestamp directly onto the photo.
+              </p>
 
               {aiBusy && (
                 <div className="mt-2 rounded-lg bg-[#0F766E]/15 px-3 py-2 text-[11px] font-semibold text-[#14B8A6]">
@@ -1129,6 +1209,11 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
                           }`}
                         >
                           <img src={ph.dataUrl} alt={ph.name} className="h-20 w-full object-cover" />
+                          {ph.geoTag && (
+                            <span className="hud-mono absolute left-1 top-1 rounded bg-black/80 px-1.5 py-0.5 text-[8.5px] font-bold text-teal-300">
+                              GPS STAMPED
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -1146,6 +1231,8 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
                           >
                             {blocked
                               ? 'Rejected'
+                              : ph.geoTag
+                              ? `${ph.geoTag.coordinate[1].toFixed(4)}°N, ${ph.geoTag.coordinate[0].toFixed(4)}°E`
                               : ph.scene?.ircSeverity
                               ? `IRC:82 ${ph.scene.ircSeverity.tier.toUpperCase()}`
                               : 'Verified'}
@@ -1881,6 +1968,14 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
           </div>
         )}
       </div>
+
+      {/* Real-Time Live Geo-Tagged Camera Modal */}
+      <LiveGeoCameraModal
+        open={cameraModalOpen}
+        fallbackCoordinate={effectiveReportCoord}
+        onClose={() => setCameraModalOpen(false)}
+        onCaptured={(result) => void handleLiveGeoPhotoCaptured(result)}
+      />
     </div>
   );
 });

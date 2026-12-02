@@ -18,6 +18,14 @@ export interface PublicDavangereContractor {
   id: string;
   contractorName: string;
   shortName: string;
+  /** Authentic corporate logo file in /public/real-media/logos/ for listed/corporate firms */
+  logoUrl?: string;
+  /** Official monogram initials for regional Class-I contractors without a public corporate logo */
+  monogram: string;
+  /** Official contracting authority emblem (DSCL / NHAI / Govt. of Karnataka) */
+  authorityLogoUrl: string;
+  /** Official exchange listing or Karnataka Class-I / KPPP registration classification */
+  registrationClass: string;
   headquarters?: string;
   authority: 'DSCL' | 'DCC' | 'PWD' | 'NHAI';
   corridorsWorked: string[];
@@ -85,6 +93,10 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-UIPL',
     contractorName: 'Udayshivakumar Infra Limited (UIPL)',
     shortName: 'UIPL (Davangere)',
+    logoUrl: '/real-media/logos/uipl-logo.png',
+    monogram: 'USK',
+    authorityLogoUrl: '/real-media/logos/dscl-logo.png',
+    registrationClass: 'NSE: USK · BSE: 543861 · Listed Civil EPC',
     headquarters: 'Headquartered in Davangere, Karnataka',
     authority: 'DSCL',
     corridorsWorked: ['Davangere Ring Road', 'Kundavada Lake Perimeter & Ring Road Approach'],
@@ -105,6 +117,10 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-KVR',
     contractorName: 'KVR Group (KVR Construction Heights Pvt. Ltd. / KVRR)',
     shortName: 'KVR Group',
+    logoUrl: '/real-media/logos/kvr-group-logo.png',
+    monogram: 'KVR',
+    authorityLogoUrl: '/real-media/logos/dscl-logo.png',
+    registrationClass: 'DSCL Smart Roads Contractor · Davangere Group',
     headquarters: 'Davangere & Bengaluru, Karnataka',
     authority: 'DSCL',
     corridorsWorked: [
@@ -129,6 +145,10 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-PNC',
     contractorName: 'PNC Infratech Limited (PNC Chitradurga Highways Pvt. Ltd.)',
     shortName: 'PNC Infratech (NH-48)',
+    logoUrl: '/real-media/logos/pnc-infratech-logo.png',
+    monogram: 'PNC',
+    authorityLogoUrl: '/real-media/logos/nhai-logo.png',
+    registrationClass: 'NSE: PNCINFRA · NHAI HAM Concessionaire',
     headquarters: 'Agra / National Highway HAM Concessionaire',
     authority: 'NHAI',
     corridorsWorked: ['NH-48 Six-Laning Chitradurga–Davangere Section (72.7 km)', 'NH-48 Davangere Bypass'],
@@ -149,6 +169,10 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-IRCON',
     contractorName: 'IRCON International Limited (Ircon Davanagere Haveri Highway Ltd.)',
     shortName: 'IRCON International (NH-48)',
+    logoUrl: '/real-media/logos/ircon-logo.png',
+    monogram: 'IRC',
+    authorityLogoUrl: '/real-media/logos/nhai-logo.png',
+    registrationClass: 'NSE: IRCON · Govt. of India Navratna PSU',
     headquarters: 'New Delhi (Govt. of India Navratna PSU) · Davangere Project SPV',
     authority: 'NHAI',
     corridorsWorked: ['NH-48 Six-Laning Davanagere–Haveri Section (Km 260.00–338.923 · 78.9 km)'],
@@ -169,6 +193,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-MH',
     contractorName: 'Manjappa Harvi (Class-I Civil Contractor)',
     shortName: 'Manjappa Harvi',
+    monogram: 'MH',
+    authorityLogoUrl: '/real-media/logos/karnataka-govt-seal.png',
+    registrationClass: 'Karnataka Class-I Civil · DCC / KPPP Registry',
     headquarters: 'Davangere, Karnataka',
     authority: 'DCC',
     corridorsWorked: ['Vinayak Nagara CC Roads', 'Shanti Nagara Urban Streets', 'PB Road – Jayadeva Feeder'],
@@ -189,6 +216,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-KSR',
     contractorName: 'K. Srinivas Reddy (Regional Civil Contractor)',
     shortName: 'K. Srinivas Reddy',
+    monogram: 'KSR',
+    authorityLogoUrl: '/real-media/logos/karnataka-govt-seal.png',
+    registrationClass: 'Karnataka Class-I Civil · DCC / KPPP Registry',
     headquarters: 'Davangere Region, Karnataka',
     authority: 'DCC',
     corridorsWorked: ['Budihal Main Road', 'SPS Nagara CC Roads', 'Shamanur Road – BIET Frontage'],
@@ -209,6 +239,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-SLC',
     contractorName: 'Sri Laxmi Construction (Regional Civil Contractor)',
     shortName: 'Sri Laxmi Construction',
+    monogram: 'SLC',
+    authorityLogoUrl: '/real-media/logos/karnataka-govt-seal.png',
+    registrationClass: 'Karnataka ULB Civil Firm · DCC / KPPP Registry',
     headquarters: 'Davangere, Karnataka',
     authority: 'DCC',
     corridorsWorked: ['AVK College Road – Inner Ward Link', 'Davangere Urban Ward CC Roads'],
@@ -229,6 +262,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-AKC',
     contractorName: 'A. Kondaiah & Co. (Regional Civil Contractor)',
     shortName: 'A. Kondaiah & Co.',
+    monogram: 'AKC',
+    authorityLogoUrl: '/real-media/logos/karnataka-govt-seal.png',
+    registrationClass: 'Karnataka Municipal Civil · DCC / KPPP Registry',
     headquarters: 'Davangere Region, Karnataka',
     authority: 'DCC',
     corridorsWorked: ['MCC A Block Water Tank – Ring Road Stretch', 'MCC Block Cross Roads'],
@@ -249,6 +285,9 @@ export const PUBLIC_DAVANGERE_CONTRACTORS: PublicDavangereContractor[] = [
     id: 'PUB-DVG-MRI',
     contractorName: 'Malleshappa Rudrappa Immadi (Karnataka PWD Contractor)',
     shortName: 'M. R. Immadi (PWD)',
+    monogram: 'MRI',
+    authorityLogoUrl: '/real-media/logos/karnataka-govt-seal.png',
+    registrationClass: 'Karnataka PWD Class-I · SH / KPPP Registry',
     headquarters: 'Davangere District, Karnataka',
     authority: 'PWD',
     corridorsWorked: [

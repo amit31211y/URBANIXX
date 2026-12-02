@@ -1,4 +1,5 @@
 'use client';
+/* eslint-disable @next/next/no-img-element */
 
 import React, { useMemo, useState } from 'react';
 import {
@@ -324,20 +325,45 @@ export const DavangereContractWatchPanel = React.memo(function DavangereContract
           {filteredPublicContractors.map((pub) => (
             <div key={pub.id} className={`rounded-xl border p-3 space-y-1.5 ${subBoxBg}`}>
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded bg-[#0F766E] px-1.5 py-0.5 text-[9.5px] font-black text-white">
-                      {pub.authority}
-                    </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
-                        isDark ? 'bg-white/10 text-teal-300' : 'bg-teal-50 text-teal-800'
-                      }`}
-                    >
-                      {pub.pavementSpec}
-                    </span>
+                <div className="flex min-w-0 items-start gap-2.5">
+                  {pub.logoUrl ? (
+                    <div className="flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1 shadow-xs ring-1 ring-black/15">
+                      <img
+                        src={pub.logoUrl}
+                        alt={`${pub.shortName} logo`}
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-amber-500/40 bg-[#0f242c] text-white">
+                      <img
+                        src={pub.authorityLogoUrl}
+                        alt={pub.authority}
+                        className="h-3.5 w-3.5 object-contain"
+                      />
+                      <span className="hud-mono text-[9px] font-black text-amber-300">
+                        {pub.monogram}
+                      </span>
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-[#0F766E] px-1.5 py-0.5 text-[9.5px] font-black text-white">
+                        {pub.authority}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                          isDark ? 'bg-white/10 text-teal-300' : 'bg-teal-50 text-teal-800'
+                        }`}
+                      >
+                        {pub.pavementSpec}
+                      </span>
+                    </div>
+                    <h5 className={`mt-1 text-xs font-extrabold ${titleText}`}>{pub.contractorName}</h5>
+                    <div className="text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {pub.registrationClass}
+                    </div>
                   </div>
-                  <h5 className={`mt-1 text-xs font-extrabold ${titleText}`}>{pub.contractorName}</h5>
                 </div>
                 <span className={`shrink-0 text-[10px] font-bold ${mutedText}`}>
                   {pub.disclosedValue}

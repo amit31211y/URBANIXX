@@ -4,7 +4,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
-  Building2,
   CalendarClock,
   Check,
   Copy,
@@ -105,6 +104,55 @@ function getTierMeta(pub: PublicDavangereContractor): {
     tierLabel: '2–3 Yr Karnataka PWD SH DLP',
     xpCoverageScore: 74,
   };
+}
+
+function ContractorEmblem({
+  contractor,
+  size = 'md',
+}: {
+  contractor: PublicDavangereContractor;
+  size?: 'sm' | 'md' | 'lg';
+}) {
+  const boxCls =
+    size === 'lg'
+      ? 'h-14 w-20 rounded-xl p-1.5'
+      : size === 'sm'
+      ? 'h-9 w-12 rounded-lg p-1'
+      : 'h-12 w-16 rounded-xl p-1.5';
+
+  if (contractor.logoUrl) {
+    return (
+      <div
+        className={`flex shrink-0 items-center justify-center overflow-hidden bg-white shadow-sm ring-1 ring-black/15 ${boxCls}`}
+        title={contractor.contractorName}
+      >
+        <img
+          src={contractor.logoUrl}
+          alt={`${contractor.shortName} official logo`}
+          className="max-h-full max-w-full object-contain"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`relative flex shrink-0 flex-col items-center justify-center overflow-hidden border border-amber-500/40 bg-gradient-to-br from-[#0f242c] via-[#132f38] to-[#0a1920] text-white shadow-sm ${boxCls}`}
+      title={`${contractor.contractorName} — ${contractor.registrationClass}`}
+    >
+      <img
+        src={contractor.authorityLogoUrl}
+        alt={`${contractor.authority} seal`}
+        className="h-4 w-4 object-contain opacity-95"
+      />
+      <span className="hud-mono mt-0.5 text-[10px] font-black tracking-wider text-amber-300">
+        {contractor.monogram}
+      </span>
+      <span className="text-[7px] font-bold uppercase tracking-widest text-teal-200/85">
+        {contractor.authority} · CL-I
+      </span>
+    </div>
+  );
 }
 
 export function GameLeaderboardView({
@@ -356,18 +404,18 @@ export function GameLeaderboardView({
                       ? {
                           ring: 'border-amber-400/60 ring-1 ring-amber-400/25',
                           badge: 'bg-amber-500 text-slate-950',
-                          label: '#1 GOLD · MAJOR SMART CITY',
+                          label: `#1 GOLD · ${item.contractor.authority} FLAGSHIP`,
                         }
                       : idx === 1
                       ? {
                           ring: 'border-slate-400/50 ring-1 ring-slate-400/20',
-                          badge: 'bg-slate-300 text-slate-950',
-                          label: '#2 SILVER · NH-48 HAM 15-YR',
+                          badge: 'bg-slate-200 text-slate-950',
+                          label: `#2 SILVER · ${item.contractor.authority} PSU / HAM`,
                         }
                       : {
                           ring: 'border-amber-700/50 ring-1 ring-amber-700/20',
                           badge: 'bg-amber-700 text-white',
-                          label: '#3 BRONZE · NH-48 PSU SPV',
+                          label: `#3 BRONZE · ${item.contractor.authority} SMART CITY`,
                         };
                   const heroSection = item.linkedSections[0] ?? null;
 
@@ -379,28 +427,36 @@ export function GameLeaderboardView({
                       className={`group flex flex-col justify-between overflow-hidden rounded-2xl border text-left transition hover:-translate-y-0.5 hover:shadow-lg ${surfaceCard} ${medalTheme.ring}`}
                     >
                       {heroSection?.afterPhotoUrl && (
-                        <div className="relative h-36 w-full overflow-hidden bg-slate-900">
+                        <div className="relative h-40 w-full overflow-hidden bg-slate-900">
                           <img
                             src={heroSection.afterPhotoUrl}
                             alt={heroSection.name}
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/15" />
                           <span
-                            className={`absolute left-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-black tracking-wide ${medalTheme.badge}`}
+                            className={`absolute left-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wide shadow-sm ${medalTheme.badge}`}
                           >
                             <Medal className="h-3 w-3" />
                             {medalTheme.label}
                           </span>
-                          <span className="absolute right-3 top-3 rounded-md bg-black/70 px-2 py-0.5 text-[10.5px] font-bold text-white">
+                          <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-2 py-1 text-[10px] font-extrabold text-slate-900 shadow-sm">
+                            <img
+                              src={item.contractor.authorityLogoUrl}
+                              alt={item.contractor.authority}
+                              className="h-3.5 w-3.5 object-contain"
+                            />
                             {item.contractor.authority}
                           </span>
-                          <div className="absolute bottom-2.5 left-3 right-3 text-white">
-                            <div className="truncate text-sm font-bold">
-                              {item.contractor.contractorName}
-                            </div>
-                            <div className="truncate text-[11px] text-white/80">
-                              {item.contractor.disclosedValue}
+                          <div className="absolute bottom-2.5 left-3 right-3 flex items-end gap-2.5 text-white">
+                            <ContractorEmblem contractor={item.contractor} size="sm" />
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-bold">
+                                {item.contractor.contractorName}
+                              </div>
+                              <div className="truncate text-[10.5px] font-medium text-teal-200">
+                                {item.contractor.registrationClass}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -495,14 +551,14 @@ export function GameLeaderboardView({
                     }}
                     className={`group grid cursor-pointer grid-cols-1 items-center gap-4 rounded-2xl border p-4 transition hover:border-[#0d7480] hover:shadow-md md:grid-cols-12 ${surfaceCard}`}
                   >
-                    {/* Rank + Firm Identity */}
-                    <div className="flex items-center gap-3.5 md:col-span-5">
+                    {/* Rank + Official Company Logo / Class-I Seal + Firm Identity */}
+                    <div className="flex items-center gap-3 md:col-span-5">
                       <div
-                        className={`hud-mono flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-black ${
+                        className={`hud-mono flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-black shadow-xs ${
                           item.rank === 1
                             ? 'bg-amber-500 text-slate-950'
                             : item.rank === 2
-                            ? 'bg-slate-300 text-slate-950'
+                            ? 'bg-slate-200 text-slate-950'
                             : item.rank === 3
                             ? 'bg-amber-700 text-white'
                             : isDark
@@ -512,8 +568,9 @@ export function GameLeaderboardView({
                       >
                         #{item.rank}
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                      <ContractorEmblem contractor={contractor} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate text-sm font-bold">
                             {contractor.contractorName}
                           </span>
@@ -523,12 +580,21 @@ export function GameLeaderboardView({
                             {item.tier}
                           </span>
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs opacity-75">
-                          <span className="inline-flex items-center gap-1 font-semibold text-[#0d7480] dark:text-[#14b8a6]">
-                            <Building2 className="h-3 w-3" />
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-900 ring-1 ring-black/10">
+                            <img
+                              src={contractor.authorityLogoUrl}
+                              alt={contractor.authority}
+                              className="h-3 w-3 object-contain"
+                            />
                             {contractor.authority}
                           </span>
-                          <span>·</span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                            <ShieldCheck className="h-3 w-3" />
+                            {contractor.registrationClass}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-75">
                           <span>{contractor.pavementSpec}</span>
                           {contractor.headquarters && (
                             <>
@@ -798,24 +864,27 @@ export function GameLeaderboardView({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="hud-mono rounded-md bg-amber-500 px-2 py-0.5 text-xs font-black text-slate-950">
-                    RANK #{selectedContractor.rank}
-                  </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-bold ${tierPillStyle(selectedContractor.tier)}`}
-                  >
-                    {selectedContractor.tier} · {selectedContractor.contractor.authority}
-                  </span>
-                  <span className="text-xs font-semibold opacity-70">
-                    {selectedContractor.contractor.pavementSpec}
-                  </span>
+              <div className="flex items-start gap-3.5">
+                <ContractorEmblem contractor={selectedContractor.contractor} size="lg" />
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="hud-mono rounded-md bg-amber-500 px-2 py-0.5 text-xs font-black text-slate-950">
+                      RANK #{selectedContractor.rank}
+                    </span>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-xs font-bold ${tierPillStyle(selectedContractor.tier)}`}
+                    >
+                      {selectedContractor.tier} · {selectedContractor.contractor.authority}
+                    </span>
+                    <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                      {selectedContractor.contractor.registrationClass}
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold">{selectedContractor.contractor.contractorName}</h2>
+                  {selectedContractor.contractor.headquarters && (
+                    <p className="text-xs opacity-75">{selectedContractor.contractor.headquarters}</p>
+                  )}
                 </div>
-                <h2 className="text-xl font-bold">{selectedContractor.contractor.contractorName}</h2>
-                {selectedContractor.contractor.headquarters && (
-                  <p className="text-xs opacity-75">{selectedContractor.contractor.headquarters}</p>
-                )}
               </div>
               <button
                 type="button"

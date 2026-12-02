@@ -11,6 +11,9 @@ import { SmartBusApp } from './SmartBusApp';
 import { WasteTipperApp } from './WasteTipperApp';
 import { GameLeaderboardView } from './GameLeaderboardView';
 import { OfficialRecordsPortal } from './OfficialRecordsPortal';
+import { CityPulseIssueRadarMap, projectCoordToRadarPercent } from './CityPulseIssueRadarMap';
+import { DEMO_ROAD_SECTIONS } from '@/domain/roadtraceEngine';
+import { formatGeoTagOverlayLines, resolveNearestDavangereWard } from '@/lib/geoTagPhoto';
 
 describe('URBANIX Upgrades Verification (i18n, 108 Zero-Typing SOS, Direct Numbers & Theme)', () => {
   it('renders 108 Emergency with zero-typing 1-tap situation tiles, Voice SOS and direct private crew numbers', () => {
@@ -132,6 +135,13 @@ describe('URBANIX Upgrades Verification (i18n, 108 Zero-Typing SOS, Direct Numbe
     expect(lbHtml).toContain('IRCON International Limited');
     expect(lbHtml).toContain('Manjappa Harvi');
     expect(lbHtml).toContain('Sri Laxmi Construction');
+    // Authentic company & authority logos on leaderboard
+    expect(lbHtml).toContain('/real-media/logos/pnc-infratech-logo.png');
+    expect(lbHtml).toContain('/real-media/logos/ircon-logo.png');
+    expect(lbHtml).toContain('/real-media/logos/uipl-logo.png');
+    expect(lbHtml).toContain('/real-media/logos/kvr-group-logo.png');
+    expect(lbHtml).toContain('/real-media/logos/dscl-logo.png');
+    expect(lbHtml).toContain('/real-media/logos/nhai-logo.png');
 
     const recHtml = renderToStaticMarkup(
       <ThemeProvider>
@@ -144,5 +154,56 @@ describe('URBANIX Upgrades Verification (i18n, 108 Zero-Typing SOS, Direct Numbe
     expect(recHtml).toContain('08192-266000');
     expect(recHtml).toContain('1800-425-6020');
     expect(recHtml).not.toContain('90000 00108');
+    // Authentic government/hospital/utility emblems & official registry authentication seals
+    expect(recHtml).toContain('/real-media/logos/karnataka-govt-seal.png');
+    expect(recHtml).toContain('/real-media/logos/dscl-logo.png');
+    expect(recHtml).toContain('/real-media/logos/bescom-logo.png');
+    expect(recHtml).toContain('/real-media/logos/nhai-logo.png');
+    expect(recHtml).toContain('/real-media/logos/ceg-kppp-logo.png');
+    expect(recHtml).toContain('/real-media/landmarks/emblem-jjmmc-bapuji.jpg');
+    expect(recHtml).toContain('/real-media/landmarks/emblem-ssims.png');
+    expect(recHtml).toContain('/real-media/landmarks/emblem-ksrtc.png');
+    expect(recHtml).toContain('KA-17 · ULB-001');
+    expect(recHtml).toContain('AUTHENTICATED PUBLIC RECORD');
+  });
+
+  it('renders realistic Esri Web Mercator 2D Issue Radar Map (no stretched SVG ovals) & formats auto GPS geo-tag metadata', () => {
+    const radarHtml = renderToStaticMarkup(
+      <ThemeProvider>
+        <CityPulseIssueRadarMap
+          reports={[]}
+          sections={DEMO_ROAD_SECTIONS}
+          locale="en"
+          onFocusMap={() => {}}
+          onOpenFull2DMap={() => {}}
+        />
+      </ThemeProvider>
+    );
+    expect(radarHtml).toContain('server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map');
+    expect(radarHtml).toContain('aspect-[16/10]');
+    expect(radarHtml).not.toContain('preserveAspectRatio="none"');
+    expect(radarHtml).toContain('#E11D48');
+
+    const mccPos = projectCoordToRadarPercent([75.9144, 14.4552]);
+    expect(mccPos.xPct).toBeGreaterThan(20);
+    expect(mccPos.xPct).toBeLessThan(80);
+    expect(mccPos.yPct).toBeGreaterThan(20);
+    expect(mccPos.yPct).toBeLessThan(80);
+
+    const wardLabel = resolveNearestDavangereWard([75.9144, 14.4552]);
+    expect(wardLabel).toContain('Ward 14');
+    expect(wardLabel).toContain('Davangere');
+
+    const overlay = formatGeoTagOverlayLines({
+      coordinate: [75.9144, 14.4552],
+      accuracyM: 10,
+      source: 'live_gps',
+      wardLabel,
+      capturedAtIso: '2026-12-02T01:45:00.000Z',
+    });
+    expect(overlay.coordsLine).toContain('LAT 14.455200°N');
+    expect(overlay.coordsLine).toContain('LNG 75.914400°E');
+    expect(overlay.coordsLine).toContain('LIVE GPS ±10m');
+    expect(overlay.timestampLine).toContain('IST');
   });
 });

@@ -775,7 +775,7 @@ export function DavangereFlagshipSite({
 
               <div className="relative h-[280px] w-full overflow-hidden rounded-[18px] bg-[#111316] sm:h-[340px]">
                 <img
-                  src="/real-media/cag-footpath-obstruction.jpg"
+                  src="/real-media/roadtrace/mcc-footpath-before.jpg"
                   alt="Before: MCC A Block footpath obstruction"
                   className="absolute inset-0 h-full w-full object-cover"
                 />
@@ -784,7 +784,7 @@ export function DavangereFlagshipSite({
                   style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
                 >
                   <img
-                    src="/real-media/dvg-smart-corridor-clear.jpg"
+                    src="/real-media/roadtrace/mcc-footpath-after.jpg"
                     alt="After: Cleared IRC-103 compliant footpath corridor"
                     className="h-full w-full object-cover"
                   />

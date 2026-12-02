@@ -1450,6 +1450,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                         label: userLocation.label,
                       });
                     }}
+                    onSetDroppedPin={(pin) => setDroppedPin(pin)}
                     onFocusMap={(coord) => flyTo(coord, { dist: 34 })}
                     onOpenFull2DIssueMap={(coord) => {
                       setMapMode('2d');

@@ -1,7 +1,8 @@
 'use client';
+/* eslint-disable @next/next/no-img-element */
 
 import React, { useMemo, useState } from 'react';
-import { Expand, MapPin } from 'lucide-react';
+import { Expand, Layers, MapPin } from 'lucide-react';
 import type { RoadSection } from '@/domain/roadtraceEngine';
 import type { CivicReport, LngLat, Locale } from '@/domain/types';
 import { useTheme } from '@/i18n/ThemeContext';
@@ -24,24 +25,57 @@ interface RadarDot {
   kind: 'report' | 'road_defect';
 }
 
-// Davangere urban bounding box for clean 2D projection
-const MIN_LNG = 75.882;
-const MAX_LNG = 75.955;
-const MIN_LAT = 14.425;
-const MAX_LAT = 14.488;
+// Exact Web Mercator (EPSG:3857) tile math for Davangere at Zoom 14
+// Aspect ratio locked to 16:10 (xSpan / ySpan = 3.68 / 2.3 = 1.6) so map imagery
+// and circular GPS issue pins render at true 1:1 proportions with zero stretching.
+const RADAR_ZOOM = 14;
+const CENTER_LNG = 75.9135;
+const CENTER_LAT = 14.4605;
+const VIEW_X_SPAN = 3.68;
+const VIEW_Y_SPAN = 2.3;
 
-function projectToSvg(coord: LngLat): { x: number; y: number } {
-  const xNorm = (coord[0] - MIN_LNG) / (MAX_LNG - MIN_LNG);
-  const yNorm = 1 - (coord[1] - MIN_LAT) / (MAX_LAT - MIN_LAT);
+function lngToTileX(lng: number, z: number): number {
+  return ((lng + 180) / 360) * Math.pow(2, z);
+}
+
+function latToTileY(lat: number, z: number): number {
+  const rad = (lat * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
+}
+
+const CENTER_TILE_X = lngToTileX(CENTER_LNG, RADAR_ZOOM);
+const CENTER_TILE_Y = latToTileY(CENTER_LAT, RADAR_ZOOM);
+const MIN_TILE_X = CENTER_TILE_X - VIEW_X_SPAN / 2;
+const MIN_TILE_Y = CENTER_TILE_Y - VIEW_Y_SPAN / 2;
+
+const TILE_XS: number[] = [];
+for (let tx = Math.floor(MIN_TILE_X); tx <= Math.floor(MIN_TILE_X + VIEW_X_SPAN); tx += 1) {
+  TILE_XS.push(tx);
+}
+const TILE_YS: number[] = [];
+for (let ty = Math.floor(MIN_TILE_Y); ty <= Math.floor(MIN_TILE_Y + VIEW_Y_SPAN); ty += 1) {
+  TILE_YS.push(ty);
+}
+
+export function projectCoordToRadarPercent(coord: LngLat): { xPct: number; yPct: number } {
+  const tx = lngToTileX(coord[0], RADAR_ZOOM);
+  const ty = latToTileY(coord[1], RADAR_ZOOM);
+  const xPct = ((tx - MIN_TILE_X) / VIEW_X_SPAN) * 100;
+  const yPct = ((ty - MIN_TILE_Y) / VIEW_Y_SPAN) * 100;
   return {
-    x: Math.round(Math.min(95, Math.max(5, xNorm * 100)) * 10) / 10,
-    y: Math.round(Math.min(92, Math.max(8, yNorm * 100)) * 10) / 10,
+    xPct: Math.round(Math.min(95, Math.max(5, xPct)) * 100) / 100,
+    yPct: Math.round(Math.min(93, Math.max(7, yPct)) * 100) / 100,
   };
 }
 
+function buildEsriTileUrl(style: 'street' | 'satellite', z: number, x: number, y: number): string {
+  const service = style === 'satellite' ? 'World_Imagery' : 'World_Street_Map';
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/${z}/${y}/${x}`;
+}
+
 /**
- * Compact 2D Davangere Issue Radar Map marking every raised civic issue with tiny red dots.
- * Clicking any dot reveals its details and centers the main map; 1-tap opens full 2D Map view.
+ * Realistic 2D Davangere Issue Radar Map built on true Web Mercator Esri World Street /
+ * Satellite map tiles with perfectly circular pulsing red/emerald GPS issue pins.
  */
 export const CityPulseIssueRadarMap = React.memo(function CityPulseIssueRadarMap({
   reports,
@@ -52,6 +86,7 @@ export const CityPulseIssueRadarMap = React.memo(function CityPulseIssueRadarMap
 }: CityPulseIssueRadarMapProps) {
   const { isDark } = useTheme();
   const [selectedDotId, setSelectedDotId] = useState<string | null>(null);
+  const [basemap, setBasemap] = useState<'street' | 'satellite'>('street');
 
   const dots = useMemo<RadarDot[]>(() => {
     const fromReports: RadarDot[] = reports.map((r) => ({
@@ -64,7 +99,12 @@ export const CityPulseIssueRadarMap = React.memo(function CityPulseIssueRadarMap
     }));
 
     const fromRecurringRoads: RadarDot[] = sections
-      .filter((s) => s.recurringDefectsCount > 0 || s.currentStatus === 'reported' || s.currentStatus === 'inspection_pending')
+      .filter(
+        (s) =>
+          s.recurringDefectsCount > 0 ||
+          s.currentStatus === 'reported' ||
+          s.currentStatus === 'inspection_pending'
+      )
       .map((s) => ({
         id: s.id,
         title: `${s.name} (${s.recurringDefectsCount} recurring)`,
@@ -87,9 +127,8 @@ export const CityPulseIssueRadarMap = React.memo(function CityPulseIssueRadarMap
   const titleText = isDark ? 'text-white' : 'text-[#14201E]';
   const mutedText = isDark ? 'text-slate-400' : 'text-[#5B6B68]';
 
-  const kundavadaPos = projectToSvg([75.8939, 14.4515]);
-  const jayadevaPos = projectToSvg([75.9212, 14.4633]);
-  const vidyanagaraPos = projectToSvg([75.908, 14.442]);
+  const tileWidthPct = (1 / VIEW_X_SPAN) * 100;
+  const tileHeightPct = (1 / VIEW_Y_SPAN) * 100;
 
   return (
     <div className={`rounded-2xl border p-3.5 space-y-2.5 ${cardBg}`}>
@@ -100,7 +139,7 @@ export const CityPulseIssueRadarMap = React.memo(function CityPulseIssueRadarMap
             <span className={titleText}>2D Issue Radar Map (Davangere)</span>
           </div>
           <p className={`text-[10.5px] ${mutedText}`}>
-            {openDotsCount} active red-dot issues raised across wards · Tap any dot to locate
+            {openDotsCount} active red-dot issues on real Davangere street map · Tap any pin to locate
           </p>
         </div>
         {onOpenFull2DMap && (
@@ -115,126 +154,115 @@ export const CityPulseIssueRadarMap = React.memo(function CityPulseIssueRadarMap
         )}
       </div>
 
-      {/* Crisp Interactive 2D SVG Map Surface with Tiny Red Issue Dots */}
+      {/* True-Aspect Realistic Esri Davangere 2D Street / Satellite Tile Map */}
       <div
-        className={`relative h-44 w-full overflow-hidden rounded-xl border ${
-          isDark
-            ? 'border-white/10 bg-[#081312]'
-            : 'border-[#CFD9D6] bg-[#EDF5F3]'
+        role="region"
+        aria-label="2D Davangere map showing red dots for all raised issues"
+        className={`relative aspect-[16/10] w-full overflow-hidden rounded-xl border ${
+          isDark ? 'border-white/15 bg-[#0e1b1f]' : 'border-[#CFD9D6] bg-[#E8EFEA]'
         }`}
       >
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className="h-full w-full"
-          role="img"
-          aria-label="2D Davangere map showing red dots for all raised issues"
+        {/* Real Esri Web Mercator Tiles (100% aspect-locked, zero distortion) */}
+        <div
+          className={`pointer-events-none absolute inset-0 select-none ${
+            isDark && basemap === 'street' ? 'brightness-[0.86] contrast-[1.06] saturate-[0.95]' : ''
+          }`}
         >
-          {/* Subtle city grid */}
-          {[20, 40, 60, 80].map((v) => (
-            <React.Fragment key={v}>
-              <line
-                x1={v}
-                y1="0"
-                x2={v}
-                y2="100"
-                stroke={isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,118,110,0.09)'}
-                strokeWidth="0.3"
-              />
-              <line
-                x1="0"
-                y1={v}
-                x2="100"
-                y2={v}
-                stroke={isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,118,110,0.09)'}
-                strokeWidth="0.3"
-              />
-            </React.Fragment>
-          ))}
-
-          {/* Kundavada Lake silhouette */}
-          <ellipse
-            cx={kundavadaPos.x}
-            cy={kundavadaPos.y}
-            rx="8"
-            ry="9"
-            fill={isDark ? 'rgba(56,189,248,0.18)' : 'rgba(14,165,233,0.22)'}
-            stroke={isDark ? 'rgba(56,189,248,0.45)' : 'rgba(2,132,199,0.45)'}
-            strokeWidth="0.4"
-          />
-
-          {/* Major Davangere Arterial Spines (PB Road & Ring Road) */}
-          <path
-            d="M 8 24 Q 44 38 78 66"
-            fill="none"
-            stroke={isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.18)'}
-            strokeWidth="1.2"
-          />
-          <path
-            d="M 16 74 Q 48 82 80 42 Q 66 16 26 22"
-            fill="none"
-            stroke={isDark ? 'rgba(20,184,166,0.28)' : 'rgba(15,118,110,0.28)'}
-            strokeWidth="0.8"
-            strokeDasharray="2 1.5"
-          />
-
-          {/* Tiny Red Issue Dots */}
-          {dots.map((d) => {
-            const p = projectToSvg(d.coordinate);
-            const isSelected = selectedDot?.id === d.id;
-            const fill = d.resolved ? '#10B981' : '#E11D48';
-            return (
-              <g
-                key={d.id}
-                onClick={() => {
-                  setSelectedDotId(d.id);
-                  onFocusMap(d.coordinate);
+          {TILE_YS.map((ty) =>
+            TILE_XS.map((tx) => (
+              <img
+                key={`${basemap}-${tx}-${ty}`}
+                src={buildEsriTileUrl(basemap, RADAR_ZOOM, tx, ty)}
+                alt=""
+                draggable={false}
+                className="absolute block max-w-none"
+                style={{
+                  left: `${((tx - MIN_TILE_X) / VIEW_X_SPAN) * 100}%`,
+                  top: `${((ty - MIN_TILE_Y) / VIEW_Y_SPAN) * 100}%`,
+                  width: `${tileWidthPct + 0.25}%`,
+                  height: `${tileHeightPct + 0.25}%`,
                 }}
-                className="cursor-pointer"
-              >
-                {!d.resolved && (
-                  <circle
-                    cx={p.x}
-                    cy={p.y}
-                    r={isSelected ? '4.8' : '3.2'}
-                    fill="rgba(225,29,72,0.28)"
-                  />
-                )}
-                <circle
-                  cx={p.x}
-                  cy={p.y}
-                  r={isSelected ? '2.4' : '1.75'}
-                  fill={fill}
-                  stroke="#FFFFFF"
-                  strokeWidth={isSelected ? '0.65' : '0.45'}
+              />
+            ))
+          )}
+        </div>
+
+        {/* Subtle Edge Vignette for Crisp Pin Contrast */}
+        <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_24px_rgba(0,0,0,0.22)]" />
+
+        {/* Street / Satellite Basemap Switcher */}
+        <div className="absolute left-2 top-2 z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-slate-950/80 p-0.5 text-[9.5px] font-bold text-white backdrop-blur-xs">
+          <Layers className="ml-1 h-3 w-3 text-teal-300" />
+          <button
+            type="button"
+            onClick={() => setBasemap('street')}
+            className={`rounded-md px-1.5 py-0.5 transition ${
+              basemap === 'street' ? 'bg-[#0F766E] text-white' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Street
+          </button>
+          <button
+            type="button"
+            onClick={() => setBasemap('satellite')}
+            className={`rounded-md px-1.5 py-0.5 transition ${
+              basemap === 'satellite' ? 'bg-[#0F766E] text-white' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Satellite
+          </button>
+        </div>
+
+        {/* Live GPS Coordinate Compass Tag */}
+        <div className="pointer-events-none absolute right-2 top-2 z-20 rounded-md bg-slate-950/75 px-2 py-0.5 text-[9px] font-bold text-teal-200 backdrop-blur-xs">
+          <span className="hud-mono">DAVANGERE · 14.46°N 75.91°E</span>
+        </div>
+
+        {/* Perfectly Circular Interactive Red/Emerald Issue Pins */}
+        {dots.map((d) => {
+          const pos = projectCoordToRadarPercent(d.coordinate);
+          const isSelected = selectedDot?.id === d.id;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              title={`${d.title} (${d.wardOrCorridor})`}
+              aria-label={`Locate ${d.title}`}
+              onClick={() => {
+                setSelectedDotId(d.id);
+                onFocusMap(d.coordinate);
+              }}
+              className={`group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer focus:outline-none ${
+                isSelected ? 'z-30' : 'z-10 hover:z-20'
+              }`}
+              style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
+            >
+              {/* Soft Pulsing Halo for Open Red Issues */}
+              {!d.resolved && (
+                <span
+                  className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                    isSelected
+                      ? 'h-7 w-7 animate-ping bg-[#E11D48]/35'
+                      : 'h-5 w-5 bg-[#E11D48]/28'
+                  }`}
                 />
-              </g>
-            );
-          })}
-        </svg>
+              )}
+              {/* True Circular Pin Core */}
+              <span
+                className={`relative block rounded-full border-2 border-white shadow-md transition-transform group-hover:scale-125 ${
+                  isSelected ? 'h-4 w-4 scale-115' : 'h-3 w-3'
+                }`}
+                style={{ backgroundColor: d.resolved ? '#10B981' : '#E11D48' }}
+              />
+            </button>
+          );
+        })}
 
-        {/* Crisp Ward Landmark Labels */}
-        <div
-          className={`pointer-events-none absolute text-[8.5px] font-bold opacity-70 ${mutedText}`}
-          style={{ left: `${kundavadaPos.x - 4}%`, top: `${kundavadaPos.y + 8}%` }}
-        >
-          Kundavada
+        {/* Bottom Attribution + Open/Fixed Legend */}
+        <div className="pointer-events-none absolute bottom-1.5 left-2 z-20 rounded bg-black/65 px-1.5 py-0.5 text-[8.5px] font-medium text-white/85">
+          Esri Real Street Tiles
         </div>
-        <div
-          className={`pointer-events-none absolute text-[8.5px] font-bold opacity-70 ${mutedText}`}
-          style={{ left: `${jayadevaPos.x - 6}%`, top: `${jayadevaPos.y - 10}%` }}
-        >
-          PB Rd / Central
-        </div>
-        <div
-          className={`pointer-events-none absolute text-[8.5px] font-bold opacity-70 ${mutedText}`}
-          style={{ left: `${vidyanagaraPos.x - 4}%`, top: `${vidyanagaraPos.y + 6}%` }}
-        >
-          Vidyanagara
-        </div>
-
-        {/* Legend Pill */}
-        <div className="pointer-events-none absolute bottom-1.5 right-1.5 flex items-center gap-2 rounded-lg bg-black/70 px-2 py-0.5 text-[9px] font-bold text-white">
+        <div className="pointer-events-none absolute bottom-1.5 right-2 z-20 flex items-center gap-2 rounded-lg bg-slate-950/80 px-2 py-0.5 text-[9.5px] font-bold text-white backdrop-blur-xs">
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-[#E11D48]" />
             Open ({openDotsCount})
