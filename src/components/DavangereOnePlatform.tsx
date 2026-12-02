@@ -28,6 +28,7 @@ import {
   Route,
   Satellite,
   ShieldCheck,
+  Smartphone,
   Sun,
   Trash2,
   Trophy,
@@ -71,6 +72,7 @@ import type {
 import { Emergency108App } from './Emergency108App';
 import { GameLeaderboardView } from './GameLeaderboardView';
 import { GeoSatelliteStreetModal, type GeoInspectionTarget } from './GeoSatelliteStreetModal';
+import { MobilePhonePreviewStudio } from './MobilePhonePreviewStudio';
 import { OfficialRecordsPortal } from './OfficialRecordsPortal';
 import type { PortalMapMarker, PortalMapRouteLine } from './PortalSatelliteMap';
 import { SmartBusApp } from './SmartBusApp';
@@ -95,7 +97,7 @@ const PortalSatelliteMap = dynamic(
 );
 
 export type ActiveWorkspace = 'home' | 'roads' | 'bus' | 'ambulance' | 'waste';
-type TopView = 'control' | 'leaderboard' | 'records';
+type TopView = 'control' | 'leaderboard' | 'records' | 'mobile';
 type MapDisplayMode = '3d' | '2d';
 
 interface DavangereOnePlatformProps {
@@ -221,6 +223,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         control: 'ನಿಯಂತ್ರಣ ಕೇಂದ್ರ',
         leaderboard: 'ಲೀಡರ್‌ಬೋರ್ಡ್',
         records: 'ಅಧಿಕೃತ ದಾಖಲೆಗಳು',
+        mobile: 'Android / iOS',
         fullMap: 'ಪೂರ್ಣ 360°',
         splitView: 'ವಿಭಜಿತ ನೋಟ',
         wards: 'ದಾವಣಗೆರೆ · 36 ವಾರ್ಡ್‌ಗಳು',
@@ -231,6 +234,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         control: 'कंट्रोल सेंटर',
         leaderboard: 'लीडरबोर्ड',
         records: 'आधिकारिक रिकॉर्ड',
+        mobile: 'Android / iOS',
         fullMap: 'पूर्ण 360°',
         splitView: 'स्प्लिट व्यू',
         wards: 'दावणगेरे · 36 वार्ड',
@@ -240,6 +244,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
       control: 'Control Centre',
       leaderboard: 'Leaderboard',
       records: 'Records',
+      mobile: 'Android / iOS',
       fullMap: 'Full 360°',
       splitView: 'Split View',
       wards: 'Davangere · 36 Wards',
@@ -1116,7 +1121,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
           </div>
         </button>
 
-        {/* Center Primary View Switcher: Control Centre | Leaderboard | Records */}
+        {/* Center Primary View Switcher: Control Centre | Leaderboard | Records | Android / iOS */}
         <nav
           aria-label="Primary sections"
           className={`flex items-center gap-1 rounded-xl border p-1 ${
@@ -1128,6 +1133,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
               { id: 'control', label: navLabels.control, icon: Globe },
               { id: 'leaderboard', label: navLabels.leaderboard, icon: Trophy },
               { id: 'records', label: navLabels.records, icon: BookOpenCheck },
+              { id: 'mobile', label: navLabels.mobile, icon: Smartphone },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -1420,6 +1426,26 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       </span>
                     </button>
                   </div>
+
+                  {/* Direct Mobile Phone App Studio Shortcut */}
+                  <button
+                    type="button"
+                    onClick={() => setTopView('mobile')}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left text-xs font-bold transition hover:border-[#0d7480] ${paneSurface}`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0d7480]/15 text-[#0d7480] dark:bg-[#14b8a6]/20 dark:text-[#5eead4]">
+                        <Smartphone className="h-4 w-4" />
+                      </span>
+                      <span className="leading-tight">
+                        Android / iOS Mobile Phone App
+                        <span className="block text-[10px] font-medium opacity-70">
+                          Live interactive iPhone &amp; Android simulator + PWA
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
+                  </button>
 
                   <div
                     className={`flex items-start gap-2 rounded-xl border p-3 text-[11px] leading-relaxed opacity-80 ${
@@ -1895,6 +1921,28 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
           <OfficialRecordsPortal
             locale={locale}
             onOpenLeaderboard={() => setTopView('leaderboard')}
+          />
+        )}
+
+        {/* VIEW 4: INTERACTIVE ANDROID / iOS LIVE MOBILE PHONE APP STUDIO */}
+        {topView === 'mobile' && (
+          <MobilePhonePreviewStudio
+            locale={locale}
+            reports={reports}
+            vehicles={vehicles}
+            wasteVehicles={wasteVehicles}
+            userLocation={{
+              coordinate: userLocation.coordinate,
+              label: userLocation.label,
+            }}
+            onRequestGps={() => requestUserGps(false)}
+            onReportCreated={(rep) => {
+              setReports((prev) => [rep, ...prev]);
+              setDroppedPin(null);
+            }}
+            onReportUpdated={(rep) =>
+              setReports((prev) => prev.map((r) => (r.id === rep.id ? rep : r)))
+            }
           />
         )}
       </main>

@@ -300,23 +300,23 @@ export const Emergency108App = React.memo(function Emergency108App({
               <p className="mt-0.5 text-[11px] text-rose-100/90">{copy.ambSosBannerSub}</p>
             </div>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => handleSelectSituation('sos_nearest')}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-black text-[#9F1239] shadow hover:bg-rose-50"
+              className="inline-flex min-h-10 min-w-[200px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2 text-center text-xs font-black text-[#9F1239] shadow hover:bg-rose-50"
             >
-              <Siren className="h-4 w-4" />
+              <Siren className="h-4 w-4 shrink-0" />
               <span>{copy.ambSosBtn}</span>
             </button>
             <button
               type="button"
               onClick={handleVoiceSos}
-              className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/30 px-3 text-xs font-bold text-white transition ${
+              className={`inline-flex min-h-10 min-w-[190px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/30 px-3 py-2 text-center text-xs font-bold text-white transition ${
                 listening ? 'animate-pulse bg-emerald-600' : 'bg-black/25 hover:bg-black/35'
               }`}
             >
-              {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {listening ? <MicOff className="h-4 w-4 shrink-0" /> : <Mic className="h-4 w-4 shrink-0" />}
               <span>{listening ? copy.ambVoiceListening : copy.ambVoiceBtn}</span>
             </button>
           </div>

@@ -78,6 +78,8 @@ interface CityPulseRoadsAppProps {
   onOpenFullLeaderboard?: () => void;
   onReportCreated: (report: CivicReport) => void;
   onReportUpdated: (report: CivicReport) => void;
+  initialTab?: RoadsWorkspaceTab;
+  tabRequest?: { tab: RoadsWorkspaceTab; seq: number } | null;
 }
 
 type RoadsWorkspaceTab = 'roadtrace' | 'report' | 'leaderboard' | 'track';
@@ -253,10 +255,18 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
   onOpenFullLeaderboard,
   onReportCreated,
   onReportUpdated,
+  initialTab = 'roadtrace',
+  tabRequest = null,
 }: CityPulseRoadsAppProps) {
   const copy = getUrbanixCopy(locale);
   const { isDark } = useTheme();
-  const [tab, setTab] = useState<RoadsWorkspaceTab>('roadtrace');
+  const [tab, setTab] = useState<RoadsWorkspaceTab>(initialTab);
+
+  useEffect(() => {
+    if (tabRequest?.tab) {
+      setTab(tabRequest.tab);
+    }
+  }, [tabRequest]);
   const [sections, setSections] = useState<RoadSection[]>(DEMO_ROAD_SECTIONS);
   const [investigations, setInvestigations] = useState<RecurrenceInvestigation[]>(
     DEMO_RECURRENCE_INVESTIGATIONS
@@ -1148,22 +1158,22 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
                   e.target.value = '';
                 }}
               />
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setCameraModalOpen(true)}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0D625B]"
+                  className="flex min-h-11 min-w-[210px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-3 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0D625B]"
                 >
                   <Camera className="h-4 w-4 shrink-0" />
-                  <span>Live Geo-Tag Camera</span>
-                  <span className="rounded bg-white/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide">
+                  <span className="whitespace-nowrap">Live Geo-Tag Camera</span>
+                  <span className="shrink-0 rounded bg-white/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide">
                     AUTO GPS
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed px-3 text-xs font-bold transition ${
+                  className={`flex min-h-11 min-w-[190px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed px-3 py-2 text-xs font-bold transition ${
                     isDark
                       ? 'border-teal-500/45 bg-teal-950/30 text-teal-300 hover:bg-teal-950/50'
                       : 'border-[#0F766E]/45 bg-[#F4FAF9] text-[#0F766E] hover:bg-[#E6F4F1]'
@@ -1172,14 +1182,14 @@ export const CityPulseRoadsApp = React.memo(function CityPulseRoadsApp({
                   {uploadedPhotos.length > 0 ? (
                     <>
                       <Plus className="h-4 w-4 shrink-0" />
-                      <span>
+                      <span className="whitespace-nowrap">
                         {copy.cpAddMorePhotos} ({uploadedPhotos.length}/6)
                       </span>
                     </>
                   ) : (
                     <>
                       <Plus className="h-4 w-4 shrink-0" />
-                      <span>Upload Gallery Photos</span>
+                      <span className="whitespace-nowrap">Upload Gallery Photos</span>
                     </>
                   )}
                 </button>

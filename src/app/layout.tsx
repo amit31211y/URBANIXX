@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import {
   Geist,
   Geist_Mono,
@@ -37,11 +37,28 @@ const notoDevanagari = Noto_Sans_Devanagari({
   variable: '--font-devanagari',
 });
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f4f7f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b1116' },
+  ],
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL('http://localhost:3000'),
   title: 'URBANIX — Davangere Civic Operations & Geospatial Platform',
   description:
-    'Live 3D/2D geospatial command centre for Davangere: road repair memory, authentic KPPP contractor accountability, 36-ward city bus tracker, zero-typing 108 emergency triage, and morning waste tipper radar.',
+    'Live 3D/2D geospatial command centre & Android/iOS citizen app for Davangere: road repair memory, authentic KPPP contractor accountability, 36-ward city bus tracker, zero-typing 108 emergency triage, and morning waste tipper radar.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    title: 'URBANIX',
+    statusBarStyle: 'black-translucent',
+  },
   openGraph: {
     type: 'website',
     title: 'URBANIX — Davangere Civic Operations & Geospatial Platform',
@@ -52,7 +69,7 @@ export const metadata: Metadata = {
   icons: {
     icon: '/favicon.png',
     shortcut: '/favicon.png',
-    apple: '/favicon.png',
+    apple: '/urbanix-monogram-dark.png',
   },
 };
 

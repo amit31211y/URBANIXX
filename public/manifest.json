@@ -1,0 +1,46 @@
+{
+  "name": "URBANIX — Davangere Citizen App",
+  "short_name": "URBANIX",
+  "description": "Davangere Smart City mobile app: Live Geo-Tag road defect reporting, authentic contractor DLP accountability, 36-ward city bus tracker, zero-typing 108 SOS, and morning waste tipper alerts.",
+  "start_url": "/mobile",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1116",
+  "theme_color": "#0d7480",
+  "categories": ["navigation", "utilities", "government"],
+  "icons": [
+    {
+      "src": "/urbanix-monogram-dark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Report Road Issue (Geo-Tag Camera)",
+      "short_name": "Report Road",
+      "url": "/mobile?tab=report",
+      "icons": [{ "src": "/favicon.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "108 Emergency SOS",
+      "short_name": "108 SOS",
+      "url": "/mobile?tab=sos",
+      "icons": [{ "src": "/favicon.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Davangere City Bus (36 Wards)",
+      "short_name": "City Bus",
+      "url": "/mobile?tab=bus",
+      "icons": [{ "src": "/favicon.png", "sizes": "192x192" }]
+    }
+  ]
+}

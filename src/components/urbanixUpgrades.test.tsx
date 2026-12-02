@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ThemeProvider } from '@/i18n/ThemeContext';
+import { LocaleProvider } from '@/i18n/LocaleContext';
 import { getUrbanixCopy, localizeDomainText } from '@/i18n/urbanixUiCopy';
 import { getLandingCopy } from '@/i18n/landingCopy';
 import { UrbanixLogo } from './UrbanixLogo';
@@ -12,6 +13,8 @@ import { WasteTipperApp } from './WasteTipperApp';
 import { GameLeaderboardView } from './GameLeaderboardView';
 import { OfficialRecordsPortal } from './OfficialRecordsPortal';
 import { CityPulseIssueRadarMap, projectCoordToRadarPercent } from './CityPulseIssueRadarMap';
+import { UrbanixMobileApp } from './UrbanixMobileApp';
+import { MobilePhonePreviewStudio } from './MobilePhonePreviewStudio';
 import { DEMO_ROAD_SECTIONS } from '@/domain/roadtraceEngine';
 import { formatGeoTagOverlayLines, resolveNearestDavangereWard } from '@/lib/geoTagPhoto';
 
@@ -205,5 +208,55 @@ describe('URBANIX Upgrades Verification (i18n, 108 Zero-Typing SOS, Direct Numbe
     expect(overlay.coordsLine).toContain('LNG 75.914400°E');
     expect(overlay.coordsLine).toContain('LIVE GPS ±10m');
     expect(overlay.timestampLine).toContain('IST');
+  });
+
+  it('renders native URBANIX Mobile App in both iOS and Android modes plus live Android/iOS Preview Studio', () => {
+    const iosHtml = renderToStaticMarkup(
+      <ThemeProvider>
+        <LocaleProvider>
+          <UrbanixMobileApp platform="ios" embeddedInFrame />
+        </LocaleProvider>
+      </ThemeProvider>
+    );
+    expect(iosHtml).toContain('data-mobile-os="ios"');
+    expect(iosHtml).toContain('Open Live Geo-Tag Camera');
+    expect(iosHtml).toContain('CityPulse Roads');
+    expect(iosHtml).toContain('Smart City Bus');
+    expect(iosHtml).toContain('108 Emergency');
+    expect(iosHtml).toContain('Waste Radar');
+    expect(iosHtml).toContain('Contractor Leaderboard');
+    expect(iosHtml).toContain('Official Davangere Records');
+    expect(iosHtml).toContain('server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map');
+
+    const androidHtml = renderToStaticMarkup(
+      <ThemeProvider>
+        <LocaleProvider>
+          <UrbanixMobileApp platform="android" embeddedInFrame />
+        </LocaleProvider>
+      </ThemeProvider>
+    );
+    expect(androidHtml).toContain('data-mobile-os="android"');
+    expect(androidHtml).toContain('Quick Geo-Tag Camera Report');
+
+    const studioHtml = renderToStaticMarkup(
+      <ThemeProvider>
+        <LocaleProvider>
+          <MobilePhonePreviewStudio
+            locale="en"
+            reports={[]}
+            vehicles={[]}
+            wasteVehicles={[]}
+            userLocation={{ coordinate: [75.9154, 14.4581], label: 'AVK Road' }}
+            onRequestGps={() => {}}
+            onReportCreated={() => {}}
+            onReportUpdated={() => {}}
+          />
+        </LocaleProvider>
+      </ThemeProvider>
+    );
+    expect(studioHtml).toContain('iOS (iPhone)');
+    expect(studioHtml).toContain('Android (Pixel)');
+    expect(studioHtml).toContain('data-device-frame="ios"');
+    expect(studioHtml).toContain('Open /mobile Fullscreen');
   });
 });
