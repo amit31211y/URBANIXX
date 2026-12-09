@@ -13,7 +13,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@tensorflow-models/coco-ssd": "^2.2.3",
+    "@tensorflow/tfjs": "^4.22.0",
     "@types/three": "^0.187.0",
+    "hls.js": "^1.7.5",
     "lucide-react": "^0.511.0",
     "maplibre-gl": "^5.5.0",
     "next": "^15.3.3",

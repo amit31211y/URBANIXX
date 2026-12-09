@@ -109,6 +109,11 @@ const CctvEdgeConsoleModal = dynamic(
   { ssr: false }
 );
 
+const LiveAiCctvStream = dynamic(
+  () => import('./LiveAiCctvStream').then((mod) => mod.LiveAiCctvStream),
+  { ssr: false }
+);
+
 export type ActiveWorkspace = 'home' | 'roads' | 'bus' | 'ambulance' | 'waste';
 type TopView = 'control' | 'records' | 'mobile';
 type MapDisplayMode = '3d' | '2d';
@@ -177,6 +182,8 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
   const [mapMode, setMapMode] = useState<MapDisplayMode>('2d');
   const [hasMounted3D, setHasMounted3D] = useState(false);
   const [showCctvLayer, setShowCctvLayer] = useState(true);
+  const [dockedCctvNode, setDockedCctvNode] = useState<DavangereCctvNode | null>(null);
+  const [cctvDockStatus, setCctvDockStatus] = useState<string | null>(null);
   const [activeCctvModalNode, setActiveCctvModalNode] = useState<DavangereCctvNode | null>(null);
   const [cctvAlertStates, setCctvAlertStates] = useState<Record<string, CctvNodeAlertState>>({});
   const [reports, setReports] = useState<CivicReport[]>(initialReports);
@@ -2018,7 +2025,10 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   showCctvPoles={showCctvLayer}
                   onSelectCctvNode={(nodeId) => {
                     const found = DAVANGERE_CCTV_NODES.find((n) => n.id === nodeId);
-                    if (found) setActiveCctvModalNode(found);
+                    if (found) {
+                      setDockedCctvNode(found);
+                      setCctvDockStatus(null);
+                    }
                   }}
                   zoomInSeq={zoomInSeq}
                   zoomOutSeq={zoomOutSeq}
@@ -2065,7 +2075,11 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   cctvAlertStates={cctvAlertStates}
                   showCctvLayer={showCctvLayer}
                   onToggleCctvLayer={() => setShowCctvLayer((v) => !v)}
-                  onSelectCctvNode={(node) => setActiveCctvModalNode(node)}
+                  onSelectCctvNode={(node) => {
+                    setDockedCctvNode(node);
+                    setCctvDockStatus(null);
+                    flyTo(node.coordinate, { dist: 32 });
+                  }}
                   focusCoord={map2DFocus}
                   dropPinMode={dropPinMode}
                   droppedPinCoord={droppedPin?.coordinate ?? null}
@@ -2171,12 +2185,24 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveCctvModalNode(DAVANGERE_CCTV_NODES[0] ?? null)}
-                  title="Open Live Smart CCTV Edge AI Console (Women Safety, Potholes, Streetlights)"
-                  className="inline-flex items-center justify-center gap-1 rounded-md bg-cyan-500/15 px-2.5 py-1 text-[11px] font-bold text-cyan-500 hover:bg-cyan-500 hover:text-slate-950"
+                  onClick={() => {
+                    if (dockedCctvNode) {
+                      setDockedCctvNode(null);
+                    } else {
+                      const first = DAVANGERE_CCTV_NODES[0] ?? null;
+                      setDockedCctvNode(first);
+                      setCctvDockStatus(null);
+                    }
+                  }}
+                  title="Toggle Live Real-Time Neural AI Camera directly inside 2D & 3D Maps"
+                  className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
+                    dockedCctvNode
+                      ? 'bg-cyan-500 text-slate-950'
+                      : 'bg-cyan-500/15 text-cyan-500 hover:bg-cyan-500 hover:text-slate-950'
+                  }`}
                 >
                   <Video className="h-3.5 w-3.5" />
-                  <span>Smart CCTV AI ({DAVANGERE_CCTV_NODES.length})</span>
+                  <span>Live AI Cam ({DAVANGERE_CCTV_NODES.length})</span>
                 </button>
                 <button
                   type="button"
@@ -2347,6 +2373,84 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
               >
                 {simPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               </button>
+            )}
+
+            {/* FLOATING REAL-TIME NEURAL AI CAMERA HUD DIRECTLY INSIDE 2D & 3D MAPS */}
+            {dockedCctvNode && !activeCctvModalNode && (
+              <div className="pointer-events-auto absolute bottom-14 right-3 z-30 flex flex-col items-end gap-1.5">
+                {cctvDockStatus && (
+                  <div className="max-w-[360px] rounded-lg border border-emerald-400/45 bg-[#071513]/95 px-2.5 py-1 text-[10.5px] font-bold text-emerald-200 shadow-lg backdrop-blur-md">
+                    {cctvDockStatus}
+                  </div>
+                )}
+                <LiveAiCctvStream
+                  node={dockedCctvNode}
+                  compact={true}
+                  onChangeNode={(nextNode) => {
+                    setDockedCctvNode(nextNode);
+                    setCctvDockStatus(null);
+                    flyTo(nextNode.coordinate, { dist: 32 });
+                  }}
+                  onExpandFull={() => {
+                    setActiveCctvModalNode(dockedCctvNode);
+                  }}
+                  onClose={() => {
+                    setDockedCctvNode(null);
+                    setCctvDockStatus(null);
+                  }}
+                  onQuickDispatch={async (payload) => {
+                    try {
+                      const res = await fetch('/api/cctv/detect', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          cameraId: dockedCctvNode.id,
+                          feedMode: payload.feedMode,
+                          frames: payload.frames,
+                          neuralSummary: payload.neuralSummary,
+                          frameDataUrl: payload.frameDataUrl,
+                          autoDispatchToAdmin: true,
+                        }),
+                      });
+                      const data = (await res.json()) as {
+                        ok?: boolean;
+                        error?: string;
+                        consensus?: { verdict?: string; suggestedDepartment?: string };
+                        dispatchedReport?: CivicReport | null;
+                      };
+                      if (!res.ok) {
+                        setCctvDockStatus(data.error ?? 'Blocked by Anti-Tamper Guard.');
+                        return;
+                      }
+                      if (data.dispatchedReport) {
+                        const v = data.consensus?.verdict;
+                        setCctvAlertStates((prev) => ({
+                          ...prev,
+                          [dockedCctvNode.id]:
+                            v === 'women_safety_distress'
+                              ? 'women_safety_alert'
+                              : v === 'camera_tamper_attempt'
+                              ? 'tamper_alert'
+                              : 'civic_defect',
+                        }));
+                        setReports((prev) => [
+                          data.dispatchedReport!,
+                          ...prev.filter((r) => r.id !== data.dispatchedReport!.id),
+                        ]);
+                        setCctvDockStatus(
+                          `Verified & sent Ticket ${data.dispatchedReport.id} to Admin ICCC.`
+                        );
+                      } else {
+                        setCctvDockStatus(
+                          `Verified 3 live frames (${payload.neuralSummary.persons} ppl, ${payload.neuralSummary.vehicles} veh) — corridor normal.`
+                        );
+                      }
+                    } catch {
+                      setCctvDockStatus('Verification error — try again.');
+                    }
+                  }}
+                />
+              </div>
             )}
 
             {renderMapBottomSheet()}

@@ -43,8 +43,23 @@ const FrameTelemetrySchema = z.object({
 
 const CctvDetectRequestSchema = z.object({
   cameraId: z.string().min(3).max(40),
-  feedMode: z.enum(['live_webcam', 'junction_feed_demo']),
+  feedMode: z.enum([
+    'live_webcam',
+    'live_public_stream',
+    'custom_hls_stream',
+    'junction_feed_demo',
+  ]),
   frames: z.array(FrameTelemetrySchema).min(1).max(6),
+  neuralSummary: z
+    .object({
+      model: z.string().max(80),
+      persons: z.number().int().min(0).max(500),
+      vehicles: z.number().int().min(0).max(500),
+      twoWheelers: z.number().int().min(0).max(500),
+      uniqueTracks: z.number().int().min(0).max(10000),
+      sourceLabel: z.string().max(160).optional(),
+    })
+    .optional(),
   frameDataUrl: z
     .string()
     .max(2_200_000)
@@ -261,8 +276,15 @@ export async function POST(request: Request) {
     if (body.autoDispatchToAdmin && consensus.approvedForDispatch) {
       const feedDisclosure =
         body.feedMode === 'live_webcam'
-          ? 'Live Hardware Camera Edge CV'
+          ? 'Live Hardware Camera + TensorFlow.js COCO-SSD'
+          : body.feedMode === 'live_public_stream'
+          ? `Live Public Street Video (${body.neuralSummary?.sourceLabel ?? node.livePublicFeedLabel}) + COCO-SSD`
+          : body.feedMode === 'custom_hls_stream'
+          ? 'Live Custom HLS Camera + COCO-SSD'
           : 'Davangere Junction Feed Analysis (Demo Feed)';
+      const neuralNote = body.neuralSummary
+        ? ` Neural Tracker (${body.neuralSummary.model}): ${body.neuralSummary.persons} person(s), ${body.neuralSummary.vehicles} vehicle(s), ${body.neuralSummary.twoWheelers} 2-wheeler(s) (${body.neuralSummary.uniqueTracks} unique tracks).`
+        : '';
       const photoToStore = body.frameDataUrl ?? node.referenceIssueImage;
       const authorityRefId = `CCTV-${node.poleCode}-${Date.now().toString().slice(-5)}`;
 
@@ -273,7 +295,7 @@ export async function POST(request: Request) {
         wardNumber: node.wardNumber,
         coordinate: node.coordinate,
         title: consensus.headline,
-        description: `${consensus.technicalSummary} Cloud Check: ${cloudCheck.note}`,
+        description: `${consensus.technicalSummary}${neuralNote} Cloud Check: ${cloudCheck.note}`,
         category: consensus.mappedCategory,
         priorityScore: consensus.priorityScore,
         deterministicScore: consensus.deterministicScore,
@@ -284,7 +306,7 @@ export async function POST(request: Request) {
         authorityRefId,
         feedDisclosure,
         hmacSignature,
-        isDemoFeed: body.feedMode !== 'live_webcam',
+        isDemoFeed: body.feedMode === 'junction_feed_demo',
       });
 
       await appendAuditLog({

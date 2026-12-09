@@ -21,7 +21,11 @@ import type { CctvDetectionClass } from '@/data/davangereCctvNodes';
 import { dHashHammingDistance } from '@/domain/fiveGateAiVerifier';
 import type { IssueCategory } from '@/domain/types';
 
-export type CctvFeedMode = 'live_webcam' | 'junction_feed_demo';
+export type CctvFeedMode =
+  | 'live_webcam'
+  | 'live_public_stream'
+  | 'custom_hls_stream'
+  | 'junction_feed_demo';
 
 export interface CctvBoundingBox {
   /** Normalized 0..1 coordinates inside analyzed frame */
@@ -803,8 +807,16 @@ export function evaluateCctvTemporalConsensus(params: {
 
   const mergedBoxes = frames[frames.length - 1]?.boundingBoxes ?? [];
   const headline = `[CCTV AI · ${poleCode}] ${meta.label} — ${cameraName}`;
+  const feedLabel =
+    feedMode === 'live_webcam'
+      ? 'Live Hardware Camera'
+      : feedMode === 'live_public_stream'
+      ? 'Live Public Traffic Stream (TfL Open Video)'
+      : feedMode === 'custom_hls_stream'
+      ? 'Live Custom HLS Stream'
+      : 'Davangere Junction Feed Mode';
   const technicalSummary = [
-    `Consensus: ${winningList.length}/${frames.length} frames (${feedMode === 'live_webcam' ? 'Live Hardware Camera' : 'Davangere Junction Feed Mode'}).`,
+    `Consensus: ${winningList.length}/${frames.length} frames (${feedLabel}).`,
     `Measured Telemetry: mean luma ${frames[frames.length - 1]!.meanBrightness}, Sobel roughness ${frames[frames.length - 1]!.edgeRoughnessScore}, dark-pocket ${(frames[frames.length - 1]!.darkPocketRatio * 100).toFixed(1)}%, night-dark ${(frames[frames.length - 1]!.nightDarkRatio * 100).toFixed(1)}%, motion ${(frames[frames.length - 1]!.motionScore * 100).toFixed(1)}%.`,
     winningList[0]?.reasons[0] ?? '',
   ]

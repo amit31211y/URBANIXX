@@ -875,20 +875,24 @@ export const PortalSatelliteMap = React.memo(function PortalSatelliteMap({
 
       const el = document.createElement('button');
       el.type = 'button';
+      el.className = 'urbanix-map-pill';
       el.title = item.subtitle ? `${item.label} — ${item.subtitle}` : item.label;
-      el.style.cssText = `display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 4px;border-radius:9999px;background:${
-        item.active ? '#F6F4EF' : 'rgba(13,16,20,0.92)'
+      el.style.cssText = `display:inline-flex;align-items:center;gap:4px;padding:2.5px 8px 2.5px 3.5px;border-radius:9999px;max-width:${
+        item.moving || item.cctvNodeId ? '160px' : '132px'
+      };background:${
+        item.active ? '#F6F4EF' : 'rgba(11,16,23,0.9)'
       };color:${item.active ? '#111316' : '#F2F4F6'};border:${
         item.active ? `2px solid ${item.color}` : '1px solid rgba(255,255,255,0.22)'
-      };font:600 10.5px -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 6px 16px rgba(0,0,0,0.38);cursor:pointer;white-space:nowrap;will-change:transform;`;
+      };font:600 10px -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,0.36);cursor:pointer;white-space:nowrap;will-change:transform;`;
 
       const svg = ICON_SVG[item.iconType ?? 'default'] ?? ICON_SVG.default ?? '';
       const badgeSpan = document.createElement('span');
-      badgeSpan.style.cssText = `width:18px;height:18px;border-radius:9999px;background:${item.color};color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;`;
+      badgeSpan.style.cssText = `width:17px;height:17px;border-radius:9999px;background:${item.color};color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;`;
       badgeSpan.innerHTML = svg;
       el.appendChild(badgeSpan);
 
       const labelSpan = document.createElement('span');
+      labelSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;';
       labelSpan.textContent = item.badge ? `${item.badge} · ${item.label}` : item.label;
       el.appendChild(labelSpan);
 

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { POST as detectCctvApi } from '@/app/api/cctv/detect/route';
+import { GET as liveMediaProxyApi } from '@/app/api/cctv/live-media/route';
 import {
   buildCctvFovPolygon,
   DAVANGERE_CCTV_NODES,
@@ -10,6 +11,7 @@ import {
   extractCctvFrameSignalsFromRgba,
   type CctvFrameTelemetry,
 } from '@/domain/cctvEdgeAi';
+import { computeBboxIou, MultiObjectIouTracker } from '@/domain/liveObjectTracker';
 import { deleteReportById, listReports } from '@/lib/communityStore';
 
 function makeTelemetry(overrides: Partial<CctvFrameTelemetry> = {}): CctvFrameTelemetry {
@@ -327,5 +329,56 @@ describe('URBANIX Anti-Manipulation Smart CCTV Edge AI & Server Verification', (
         await deleteReportById(body.dispatchedReport.id);
       }
     }
+  });
+
+  it('tracks persistent multi-object IDs, velocity trails, and dark-corridor women safety risk across frames', () => {
+    expect(computeBboxIou([0, 0, 100, 100], [50, 0, 100, 100])).toBeCloseTo(1 / 3, 2);
+
+    const tracker = new MultiObjectIouTracker();
+    const s1 = tracker.update(
+      [
+        { className: 'person', score: 0.91, bbox: [100, 100, 40, 90] },
+        { className: 'car', score: 0.88, bbox: [220, 160, 80, 50] },
+      ],
+      1000,
+      { nightDarkRatio: 0.65, womenSafetyZone: true }
+    );
+    expect(s1.counts.persons).toBe(1);
+    expect(s1.counts.cars).toBe(1);
+    expect(s1.activeTracks[0]?.trackId).toBe('TRK-01');
+    expect(s1.womenSafetyRisk).toBe('watch');
+
+    // Frame 2 (200ms later): same person moves rapidly by 40px (~200 px/s!) inside dark corridor
+    const s2 = tracker.update(
+      [
+        { className: 'person', score: 0.93, bbox: [145, 104, 40, 90] },
+        { className: 'car', score: 0.87, bbox: [232, 162, 80, 50] },
+      ],
+      1200,
+      { nightDarkRatio: 0.65, womenSafetyZone: true }
+    );
+    expect(s2.totalUniqueTracksSeen).toBe(2); // Persisted exact same IDs (no duplicate ID spam!)
+    const personTrack = s2.activeTracks.find((t) => t.className === 'person')!;
+    expect(personTrack.trackId).toBe('TRK-01');
+    expect(personTrack.trail.length).toBe(2);
+    expect(personTrack.speedPxPerSec).toBeGreaterThan(80);
+    expect(s2.womenSafetyRisk).toBe('alert');
+  });
+
+  it('blocks SSRF / arbitrary hostnames on /api/cctv/live-media proxy', async () => {
+    const badTfl = await liveMediaProxyApi(
+      new Request('http://127.0.0.1:3000/api/cctv/live-media?tflId=../../etc/passwd')
+    );
+    expect(badTfl.status).toBe(400);
+
+    const badHls = await liveMediaProxyApi(
+      new Request('http://127.0.0.1:3000/api/cctv/live-media?hlsUrl=https://evil.example.com/a.m3u8')
+    );
+    expect(badHls.status).toBe(400);
+
+    const localSsrf = await liveMediaProxyApi(
+      new Request('http://127.0.0.1:3000/api/cctv/live-media?hlsUrl=http://169.254.169.254/latest.m3u8')
+    );
+    expect(localSsrf.status).toBe(400);
   });
 });
