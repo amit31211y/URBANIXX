@@ -180,6 +180,10 @@ const SEED_AUDIT_ENTRIES: AuditLogEntry[] = [
   },
 ];
 
+export function getConfiguredOfficerCount(): number {
+  return loadConfiguredOfficerAccounts().length;
+}
+
 export function authenticateOfficer(email: string, password: string): AdminSession | null {
   const cleanEmail = email.trim().toLowerCase();
   const accounts = loadConfiguredOfficerAccounts();

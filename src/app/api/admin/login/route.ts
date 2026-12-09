@@ -4,6 +4,7 @@ import {
   ADMIN_COOKIE_NAME,
   appendAuditLog,
   authenticateOfficer,
+  getConfiguredOfficerCount,
   signAdminSession,
 } from '@/lib/adminAuth';
 
@@ -57,6 +58,16 @@ export async function POST(request: Request) {
       );
     }
 
+    if (getConfiguredOfficerCount() === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'Admin credentials are not configured on this server. Set ADMIN_SUPER_EMAIL, ADMIN_SUPER_PASSWORD, and ADMIN_SESSION_SECRET in environment variables and redeploy.',
+        },
+        { status: 503 }
+      );
+    }
+
     const session = authenticateOfficer(parsed.data.email, parsed.data.password);
     if (!session) {
       recordFailedAttempt(clientIp);
@@ -90,12 +101,16 @@ export async function POST(request: Request) {
       session,
     });
 
+    const isHttps =
+      request.url.startsWith('https://') ||
+      request.headers.get('x-forwarded-proto') === 'https';
+
     response.cookies.set({
       name: ADMIN_COOKIE_NAME,
       value: signed,
       httpOnly: true,
-      sameSite: 'strict',
-      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      secure: isHttps,
       path: '/',
       maxAge: 60 * 60 * 4,
     });
