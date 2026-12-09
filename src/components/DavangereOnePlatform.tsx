@@ -32,9 +32,15 @@ import {
   Sun,
   Trash2,
   Truck,
+  Video,
   X,
 } from 'lucide-react';
 import { DAVANGERE_AREAS_ATLAS } from '@/data/davangereAtlas';
+import {
+  DAVANGERE_CCTV_NODES,
+  type CctvNodeAlertState,
+  type DavangereCctvNode,
+} from '@/data/davangereCctvNodes';
 import {
   BUS_ROUTES,
   BUS_STOP_PASSPORTS,
@@ -95,6 +101,11 @@ const DavangereThreeGameWorld = dynamic(
 
 const PortalSatelliteMap = dynamic(
   () => import('./PortalSatelliteMap').then((mod) => mod.PortalSatelliteMap),
+  { ssr: false }
+);
+
+const CctvEdgeConsoleModal = dynamic(
+  () => import('./CctvEdgeConsoleModal').then((mod) => mod.CctvEdgeConsoleModal),
   { ssr: false }
 );
 
@@ -162,9 +173,18 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
   const [workspace, setWorkspace] = useState<ActiveWorkspace>('roads');
   const [fullScreenSim, setFullScreenSim] = useState(false);
   const [simPlaying, setSimPlaying] = useState(true);
-  // 2D-first lightweight default for fast mobile-data loading; 3D view available on demand
+  // 2D-first lightweight default for fast initial loading; 3D City Twin lazy-mounts on first open!
   const [mapMode, setMapMode] = useState<MapDisplayMode>('2d');
+  const [hasMounted3D, setHasMounted3D] = useState(false);
+  const [showCctvLayer, setShowCctvLayer] = useState(true);
+  const [activeCctvModalNode, setActiveCctvModalNode] = useState<DavangereCctvNode | null>(null);
+  const [cctvAlertStates, setCctvAlertStates] = useState<Record<string, CctvNodeAlertState>>({});
   const [reports, setReports] = useState<CivicReport[]>(initialReports);
+
+  const openMapMode = useCallback((next: MapDisplayMode) => {
+    if (next === '3d') setHasMounted3D(true);
+    setMapMode(next);
+  }, []);
   const [skyMood, setSkyMood] = useState<ThreeSkyMood>('day');
   const [greenWaveActive, setGreenWaveActive] = useState(false);
 
@@ -301,16 +321,29 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
     }))
   );
 
+  // Initialize providers once; only run periodic React state ticks when an active list view needs them!
+  // (2D Map & 3D Simulator animate ALL vehicles natively at 60 FPS along real road polylines!)
+  const needsFleetReactTick =
+    topView === 'mobile' ||
+    workspace === 'bus' ||
+    workspace === 'ambulance' ||
+    workspace === 'waste' ||
+    workspace === 'home';
+
   useEffect(() => {
-    busProviderRef.current = new DemoBusSimulationProvider(
-      BUS_ROUTES,
-      BUS_STOP_PASSPORTS,
-      DEMO_VEHICLE_SEEDS
-    );
-    wasteProviderRef.current = new DemoWasteSimulationProvider(
-      DAVANGERE_WASTE_FLEET_SEEDS,
-      DAVANGERE_WASTE_STREETS
-    );
+    if (!busProviderRef.current) {
+      busProviderRef.current = new DemoBusSimulationProvider(
+        BUS_ROUTES,
+        BUS_STOP_PASSPORTS,
+        DEMO_VEHICLE_SEEDS
+      );
+    }
+    if (!wasteProviderRef.current) {
+      wasteProviderRef.current = new DemoWasteSimulationProvider(
+        DAVANGERE_WASTE_FLEET_SEEDS,
+        DAVANGERE_WASTE_STREETS
+      );
+    }
     let tick = 10;
     const sync = () => {
       if (document.hidden) return;
@@ -318,7 +351,6 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
       if (wasteProviderRef.current) {
         setWasteVehicles(wasteProviderRef.current.getVehicles(tick, Date.now()));
       }
-      // Smoothly move ALL 108 Ambulances along their Davangere corridors in 2D map too!
       setLiveAmbulances(
         DEMO_AMBULANCE_FLEET.map((unit, idx) => {
           const pathCoords =
@@ -339,10 +371,14 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
       );
       tick += 1;
     };
-    sync();
-    const id = window.setInterval(sync, 1600);
+    // Initial populate once so switching modules is instantaneous
+    if (vehicles.length === 0 || wasteVehicles.length === 0) {
+      sync();
+    }
+    if (!needsFleetReactTick) return;
+    const id = window.setInterval(sync, 3000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [needsFleetReactTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (workspace === 'waste') {
@@ -624,16 +660,23 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         appliedBusRouteIds && appliedBusRouteIds.length > 0
           ? vehicles.filter((v) => appliedBusRouteIds.includes(v.routeId))
           : vehicles.slice(0, 14);
-      const busPins: PortalMapMarker[] = filteredBuses.map((v) => ({
-        id: v.vehicleId,
-        label: `${v.routeNumber} · ${v.busNumber}`,
-        subtitle: `${Math.round(v.speedKmh ?? 24)} km/h`,
-        coordinate: v.coordinate,
-        color: v.routeId === selectedBusRouteId ? '#0d7480' : '#0369a1',
-        badge: v.routeNumber,
-        active: v.routeId === selectedBusRouteId,
-        moving: true,
-      }));
+      const busPins: PortalMapMarker[] = filteredBuses.map((v) => {
+        const rt = BUS_ROUTES.find((r) => r.id === v.routeId);
+        return {
+          id: v.vehicleId,
+          label: `${v.routeNumber} · ${v.busNumber}`,
+          subtitle: `${Math.round(v.speedKmh ?? 24)} km/h`,
+          coordinate: v.coordinate,
+          color: v.routeId === selectedBusRouteId ? '#0d7480' : '#0369a1',
+          badge: v.routeNumber,
+          active: v.routeId === selectedBusRouteId,
+          moving: true,
+          routeCoordinates: rt?.coordinates,
+          initialDistanceRatio: v.progressRatio,
+          speedKmh: v.speedKmh ?? 25,
+          direction: v.direction === 'inbound' ? -1 : 1,
+        };
+      });
       const activeRoutes = BUS_ROUTES.filter((r) =>
         appliedBusRouteIds && appliedBusRouteIds.length > 0
           ? appliedBusRouteIds.includes(r.id)
@@ -667,32 +710,50 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         badge: 'HOSP',
         iconType: 'health',
       }));
-      const ambPins: PortalMapMarker[] = liveAmbulances.map((a) => ({
-        id: a.id,
-        label: `108 ${a.regNumber}`,
-        subtitle: a.directDemoNumber,
-        coordinate: a.coordinate,
-        color: '#e11d48',
-        badge: '108',
-        iconType: 'health',
-        active: sheetSelection?.kind === 'ambulance' && sheetSelection.ambulanceId === a.id,
-        moving: true,
-      }));
+      const ambPins: PortalMapMarker[] = liveAmbulances.map((a, idx) => {
+        const unitSeed = DEMO_AMBULANCE_FLEET.find((u) => u.id === a.id);
+        const ambPath =
+          unitSeed && unitSeed.routeIndex >= 0
+            ? BUS_ROUTES[unitSeed.routeIndex]?.coordinates ?? EMERGENCY_GREENWAVE_ROUTE
+            : EMERGENCY_GREENWAVE_ROUTE;
+        return {
+          id: a.id,
+          label: `108 ${a.regNumber}`,
+          subtitle: a.directDemoNumber,
+          coordinate: a.coordinate,
+          color: '#e11d48',
+          badge: '108',
+          iconType: 'health',
+          active: sheetSelection?.kind === 'ambulance' && sheetSelection.ambulanceId === a.id,
+          moving: true,
+          routeCoordinates: ambPath,
+          initialDistanceRatio: ((unitSeed?.initialT ?? 0.2) + idx * 0.08) % 0.9,
+          speedKmh: a.demoStatus === 'engaged' ? 38 : 26,
+          direction: idx % 2 === 0 ? 1 : -1,
+        };
+      });
       return [userPin, ...hospPins, ...ambPins];
     }
 
     if (workspace === 'waste') {
-      const tipperPins: PortalMapMarker[] = wasteVehicles.map((w) => ({
-        id: w.vehicleId,
-        label: w.regNumber,
-        subtitle: w.serviceLabel,
-        coordinate: w.coordinate,
-        color: w.role === 'door_to_door_tipper' ? '#059669' : '#0d7480',
-        badge: w.role === 'door_to_door_tipper' ? 'TIPPER' : 'COMP',
-        iconType: 'nature',
-        active: w.vehicleId === selectedWasteVehicleId,
-        moving: true,
-      }));
+      const tipperPins: PortalMapMarker[] = wasteVehicles.map((w, idx) => {
+        const seed = DAVANGERE_WASTE_FLEET_SEEDS.find((s) => s.vehicleId === w.vehicleId);
+        return {
+          id: w.vehicleId,
+          label: w.regNumber,
+          subtitle: w.serviceLabel,
+          coordinate: w.coordinate,
+          color: w.role === 'door_to_door_tipper' ? '#059669' : '#0d7480',
+          badge: w.role === 'door_to_door_tipper' ? 'TIPPER' : 'COMP',
+          iconType: 'nature',
+          active: w.vehicleId === selectedWasteVehicleId,
+          moving: true,
+          routeCoordinates: seed?.routeCoordinates,
+          initialDistanceRatio: ((idx * 0.19) % 0.85) + 0.05,
+          speedKmh: w.role === 'door_to_door_tipper' ? 18 : 22,
+          direction: 1,
+        };
+      });
       return [userPin, ...tipperPins];
     }
 
@@ -708,32 +769,57 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         badge: 'HOSP',
         iconType: 'health',
       }));
-    const busPins: PortalMapMarker[] = vehicles.slice(0, 6).map((v) => ({
-      id: v.vehicleId,
-      label: `${v.routeNumber} · ${v.busNumber}`,
-      coordinate: v.coordinate,
-      color: '#0369a1',
-      badge: 'BUS',
-      moving: true,
-    }));
-    const ambPins: PortalMapMarker[] = liveAmbulances.slice(0, 4).map((a) => ({
-      id: a.id,
-      label: `108 ${a.regNumber}`,
-      coordinate: a.coordinate,
-      color: '#e11d48',
-      badge: '108',
-      iconType: 'health',
-      moving: true,
-    }));
-    const wastePins: PortalMapMarker[] = wasteVehicles.slice(0, 4).map((w) => ({
-      id: w.vehicleId,
-      label: w.regNumber,
-      coordinate: w.coordinate,
-      color: '#059669',
-      badge: 'SWM',
-      iconType: 'nature',
-      moving: true,
-    }));
+    const busPins: PortalMapMarker[] = vehicles.slice(0, 6).map((v) => {
+      const rt = BUS_ROUTES.find((r) => r.id === v.routeId);
+      return {
+        id: v.vehicleId,
+        label: `${v.routeNumber} · ${v.busNumber}`,
+        coordinate: v.coordinate,
+        color: '#0369a1',
+        badge: 'BUS',
+        moving: true,
+        routeCoordinates: rt?.coordinates,
+        initialDistanceRatio: v.progressRatio,
+        speedKmh: v.speedKmh ?? 25,
+        direction: v.direction === 'inbound' ? -1 : 1,
+      };
+    });
+    const ambPins: PortalMapMarker[] = liveAmbulances.slice(0, 4).map((a, idx) => {
+      const unitSeed = DEMO_AMBULANCE_FLEET.find((u) => u.id === a.id);
+      const ambPath =
+        unitSeed && unitSeed.routeIndex >= 0
+          ? BUS_ROUTES[unitSeed.routeIndex]?.coordinates ?? EMERGENCY_GREENWAVE_ROUTE
+          : EMERGENCY_GREENWAVE_ROUTE;
+      return {
+        id: a.id,
+        label: `108 ${a.regNumber}`,
+        coordinate: a.coordinate,
+        color: '#e11d48',
+        badge: '108',
+        iconType: 'health',
+        moving: true,
+        routeCoordinates: ambPath,
+        initialDistanceRatio: ((unitSeed?.initialT ?? 0.2) + idx * 0.12) % 0.9,
+        speedKmh: a.demoStatus === 'engaged' ? 36 : 26,
+        direction: idx % 2 === 0 ? 1 : -1,
+      };
+    });
+    const wastePins: PortalMapMarker[] = wasteVehicles.slice(0, 4).map((w, idx) => {
+      const seed = DAVANGERE_WASTE_FLEET_SEEDS.find((s) => s.vehicleId === w.vehicleId);
+      return {
+        id: w.vehicleId,
+        label: w.regNumber,
+        coordinate: w.coordinate,
+        color: '#059669',
+        badge: 'SWM',
+        iconType: 'nature',
+        moving: true,
+        routeCoordinates: seed?.routeCoordinates,
+        initialDistanceRatio: ((idx * 0.22) % 0.82) + 0.05,
+        speedKmh: 18,
+        direction: 1,
+      };
+    });
     return [userPin, ...hospPins, ...busPins, ...ambPins, ...wastePins];
   }, [
     appliedBusRouteIds,
@@ -1369,7 +1455,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
           </div>
         </button>
 
-        {/* Center Primary View Switcher: CityPulse | Records | Android / iOS | Status */}
+        {/* Center Primary View Switcher: CityPulse | 3D City Twin | Records | Android / iOS | Status */}
         <nav
           aria-label="Primary sections"
           className={`flex items-center gap-1 rounded-xl border p-1 ${
@@ -1384,14 +1470,17 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
             ] as const
           ).map((item) => {
             const Icon = item.icon;
-            const active = topView === item.id;
+            const active = topView === item.id && !(item.id === 'control' && mapMode === '3d');
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => {
                   setTopView(item.id);
-                  if (item.id === 'control') setWorkspace('roads');
+                  if (item.id === 'control') {
+                    setWorkspace('roads');
+                    openMapMode('2d');
+                  }
                   if (item.id !== 'control') setFullScreenSim(false);
                 }}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition sm:px-3.5 ${
@@ -1407,6 +1496,36 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
               </button>
             );
           })}
+          {/* Dedicated 1-Click 3D City Twin + 3D CCTV Showcase Tab */}
+          <button
+            type="button"
+            onClick={() => {
+              setTopView('control');
+              openMapMode('3d');
+            }}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition sm:px-3 ${
+              topView === 'control' && mapMode === '3d'
+                ? 'bg-[#0d7480] text-white shadow-xs dark:bg-[#14b8a6] dark:text-[#071314]'
+                : isDark
+                ? 'text-cyan-300 hover:bg-white/10 hover:text-white'
+                : 'text-[#0d7480] hover:bg-white'
+            }`}
+          >
+            <Globe className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">3D Model</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveCctvModalNode(DAVANGERE_CCTV_NODES[0] ?? null)}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition sm:px-3 ${
+              isDark
+                ? 'text-emerald-300 hover:bg-white/10 hover:text-white'
+                : 'text-emerald-700 hover:bg-white'
+            }`}
+          >
+            <Video className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden md:inline">CCTV AI</span>
+          </button>
           <Link
             href="/status"
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition sm:px-3 ${
@@ -1416,7 +1535,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
             }`}
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-            <span className="hidden md:inline">Status &amp; Pilot</span>
+            <span className="hidden lg:inline">Status</span>
           </Link>
         </nav>
 
@@ -1853,78 +1972,87 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
             </aside>
           )}
 
-          {/* RIGHT PANE: FULL EDGE-TO-EDGE 3D SIMULATOR / 2D MAPLIBRE / STREET VIEW */}
+          {/* RIGHT PANE: FULL EDGE-TO-EDGE 3D SIMULATOR (LAZY-MOUNTED!) / 2D MAPLIBRE / STREET VIEW */}
           <div className="relative h-[40vh] min-h-[260px] w-full shrink-0 overflow-hidden bg-[#090C12] lg:h-full lg:min-h-0 lg:flex-1">
-            <div className={mapMode === '3d' ? 'h-full w-full' : 'hidden'}>
-              <DavangereThreeGameWorld
-                aiMode={greenWaveActive ? 'smart_ai' : 'normal'}
-                skyMood={skyMood}
-                viewMode="aerial"
-                incidentId="none"
-                isPlaying={simPlaying && topView === 'control'}
-                speedMultiplier={1}
-                greenWaveActive={greenWaveActive}
-                selectedBusId={sheetSelection?.kind === 'bus' ? sheetSelection.busId : null}
-                filteredBusRouteIds={workspace === 'bus' ? appliedBusRouteIds : null}
-                selectedAmbulanceId={
-                  sheetSelection?.kind === 'ambulance' ? sheetSelection.ambulanceId : null
-                }
-                selectedWasteVehicleId={selectedWasteVehicleId}
-                userLocation={userLocation}
-                vehicles={vehicles}
-                wasteVehicles={wasteVehicles}
-                layerVisibility={effectiveLayers}
-                cinematicOrbit={false}
-                resetNorthSeq={resetNorthSeq}
-                selectedLandmarkId={
-                  sheetSelection?.kind === 'landmark' ? sheetSelection.landmarkId : null
-                }
-                watchPlace={watchPlace}
-                focusTarget={focusTarget}
-                minimalHud={true}
-                embedded={true}
-                allowWheelZoom={true}
-                dropPinMode={dropPinMode}
-                droppedPinCoord={droppedPin?.coordinate ?? null}
-                onMapClickCoordinate={(coord) => handlePinDroppedFromMap(coord)}
-                showBusStops={showBusStops3D}
-                selectedBusStopId={
-                  sheetSelection?.kind === 'bus_stop' ? sheetSelection.stopId : null
-                }
-                showRoadDefects={showRoadDefects3D}
-                roadDefectPins={roadDefectPins}
-                zoomInSeq={zoomInSeq}
-                zoomOutSeq={zoomOutSeq}
-                onSelectBus={(busId) => {
-                  setClickCounter((c) => c + 1);
-                  setSheetSelection({ kind: 'bus', busId, clickSeq: clickCounter + 1 });
-                }}
-                onSelectBusStop={(stopId) => {
-                  setSheetSelection({ kind: 'bus_stop', stopId });
-                }}
-                onSelectAmbulance={(ambulanceId) => {
-                  setClickCounter((c) => c + 1);
-                  setSheetSelection({
-                    kind: 'ambulance',
-                    ambulanceId,
-                    clickSeq: clickCounter + 1,
-                  });
-                }}
-                onSelectWasteVehicle={(vehicleId) => {
-                  setSelectedWasteVehicleId(vehicleId);
-                  setSheetSelection({ kind: 'waste', vehicleId });
-                }}
-                onSelectLandmark={(landmarkId) => {
-                  setSheetSelection({ kind: 'landmark', landmarkId });
-                }}
-                onChangeViewMode={() => {}}
-                onRequestLocateMe={() => requestUserGps(false)}
-                onFrontBusUpdate={() => {}}
-                onTelemetryUpdate={handleNoopTelemetry}
-                onAmbulancePositionsUpdate={handleAmbPositions}
-                onCameraTelemetry={handleCameraTelemetry}
-              />
-            </div>
+            {hasMounted3D && (
+              <div className={mapMode === '3d' ? 'h-full w-full' : 'hidden'}>
+                <DavangereThreeGameWorld
+                  aiMode={greenWaveActive ? 'smart_ai' : 'normal'}
+                  skyMood={skyMood}
+                  viewMode="aerial"
+                  incidentId="none"
+                  isPlaying={simPlaying && topView === 'control' && mapMode === '3d'}
+                  speedMultiplier={1}
+                  greenWaveActive={greenWaveActive}
+                  selectedBusId={sheetSelection?.kind === 'bus' ? sheetSelection.busId : null}
+                  filteredBusRouteIds={workspace === 'bus' ? appliedBusRouteIds : null}
+                  selectedAmbulanceId={
+                    sheetSelection?.kind === 'ambulance' ? sheetSelection.ambulanceId : null
+                  }
+                  selectedWasteVehicleId={selectedWasteVehicleId}
+                  userLocation={userLocation}
+                  vehicles={vehicles}
+                  wasteVehicles={wasteVehicles}
+                  layerVisibility={effectiveLayers}
+                  cinematicOrbit={false}
+                  resetNorthSeq={resetNorthSeq}
+                  selectedLandmarkId={
+                    sheetSelection?.kind === 'landmark' ? sheetSelection.landmarkId : null
+                  }
+                  watchPlace={watchPlace}
+                  focusTarget={focusTarget}
+                  minimalHud={true}
+                  embedded={true}
+                  allowWheelZoom={true}
+                  dropPinMode={dropPinMode}
+                  droppedPinCoord={droppedPin?.coordinate ?? null}
+                  onMapClickCoordinate={(coord) => handlePinDroppedFromMap(coord)}
+                  showBusStops={showBusStops3D}
+                  selectedBusStopId={
+                    sheetSelection?.kind === 'bus_stop' ? sheetSelection.stopId : null
+                  }
+                  showRoadDefects={showRoadDefects3D}
+                  roadDefectPins={roadDefectPins}
+                  cctvNodes={DAVANGERE_CCTV_NODES}
+                  cctvAlertStates={cctvAlertStates}
+                  showCctvPoles={showCctvLayer}
+                  onSelectCctvNode={(nodeId) => {
+                    const found = DAVANGERE_CCTV_NODES.find((n) => n.id === nodeId);
+                    if (found) setActiveCctvModalNode(found);
+                  }}
+                  zoomInSeq={zoomInSeq}
+                  zoomOutSeq={zoomOutSeq}
+                  onSelectBus={(busId) => {
+                    setClickCounter((c) => c + 1);
+                    setSheetSelection({ kind: 'bus', busId, clickSeq: clickCounter + 1 });
+                  }}
+                  onSelectBusStop={(stopId) => {
+                    setSheetSelection({ kind: 'bus_stop', stopId });
+                  }}
+                  onSelectAmbulance={(ambulanceId) => {
+                    setClickCounter((c) => c + 1);
+                    setSheetSelection({
+                      kind: 'ambulance',
+                      ambulanceId,
+                      clickSeq: clickCounter + 1,
+                    });
+                  }}
+                  onSelectWasteVehicle={(vehicleId) => {
+                    setSelectedWasteVehicleId(vehicleId);
+                    setSheetSelection({ kind: 'waste', vehicleId });
+                  }}
+                  onSelectLandmark={(landmarkId) => {
+                    setSheetSelection({ kind: 'landmark', landmarkId });
+                  }}
+                  onChangeViewMode={() => {}}
+                  onRequestLocateMe={() => requestUserGps(false)}
+                  onFrontBusUpdate={() => {}}
+                  onTelemetryUpdate={handleNoopTelemetry}
+                  onAmbulancePositionsUpdate={handleAmbPositions}
+                  onCameraTelemetry={handleCameraTelemetry}
+                />
+              </div>
+            )}
 
             {mapMode === '2d' && (
               <div className="h-full w-full p-2 pt-14">
@@ -1933,6 +2061,11 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   markers={map2DMarkers}
                   routeLines={map2DRouteLines}
                   greenConnector={map2DGreenConnector}
+                  cctvNodes={DAVANGERE_CCTV_NODES}
+                  cctvAlertStates={cctvAlertStates}
+                  showCctvLayer={showCctvLayer}
+                  onToggleCctvLayer={() => setShowCctvLayer((v) => !v)}
+                  onSelectCctvNode={(node) => setActiveCctvModalNode(node)}
                   focusCoord={map2DFocus}
                   dropPinMode={dropPinMode}
                   droppedPinCoord={droppedPin?.coordinate ?? null}
@@ -2016,25 +2149,34 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   type="button"
                   role="tab"
                   aria-selected={mapMode === '3d'}
-                  onClick={() => setMapMode('3d')}
+                  onClick={() => openMapMode('3d')}
                   className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
                     mapMode === '3d' ? 'app-tab-active' : 'bg-transparent opacity-80 hover:opacity-100'
                   }`}
                 >
                   <Globe className="h-3.5 w-3.5" />
-                  <span>{copy.map3D}</span>
+                  <span>{copy.map3D} Twin</span>
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={mapMode === '2d'}
-                  onClick={() => setMapMode('2d')}
+                  onClick={() => openMapMode('2d')}
                   className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
                     mapMode === '2d' ? 'app-tab-active' : 'bg-transparent opacity-80 hover:opacity-100'
                   }`}
                 >
                   <MapIcon className="h-3.5 w-3.5" />
                   <span>{copy.map2D}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveCctvModalNode(DAVANGERE_CCTV_NODES[0] ?? null)}
+                  title="Open Live Smart CCTV Edge AI Console (Women Safety, Potholes, Streetlights)"
+                  className="inline-flex items-center justify-center gap-1 rounded-md bg-cyan-500/15 px-2.5 py-1 text-[11px] font-bold text-cyan-500 hover:bg-cyan-500 hover:text-slate-950"
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  <span>Smart CCTV AI ({DAVANGERE_CCTV_NODES.length})</span>
                 </button>
                 <button
                   type="button"
@@ -2250,6 +2392,21 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
         <GeoSatelliteStreetModal
           target={geoModalTarget}
           onClose={() => setGeoModalTarget(null)}
+        />
+      )}
+
+      {/* LIVE ANTI-TAMPER SMART CCTV EDGE AI CONSOLE (2D & 3D POLES -> ADMIN ICCC SYNC) */}
+      {activeCctvModalNode && (
+        <CctvEdgeConsoleModal
+          initialNode={activeCctvModalNode}
+          isDark={isDark}
+          onClose={() => setActiveCctvModalNode(null)}
+          onAlertDispatched={(nodeId, alertState, report) => {
+            setCctvAlertStates((prev) => ({ ...prev, [nodeId]: alertState }));
+            if (report) {
+              setReports((prev) => [report, ...prev.filter((r) => r.id !== report.id)]);
+            }
+          }}
         />
       )}
     </div>

@@ -48,6 +48,11 @@ import {
 import type { LiveSimTelemetry } from '@/domain/trafficSimulator';
 import type { BusVehicleState, CityAiMode, LngLat } from '@/domain/types';
 import { DAVANGERE_WASTE_FLEET_SEEDS } from '@/data/davangereWasteData';
+import {
+  DAVANGERE_CCTV_NODES,
+  type CctvNodeAlertState,
+  type DavangereCctvNode,
+} from '@/data/davangereCctvNodes';
 import type {
   MapLayerVisibility,
   WasteVehicleRole,
@@ -132,6 +137,11 @@ interface DavangereThreeGameWorldProps {
   onSelectBusStop?: (stopId: string) => void;
   showRoadDefects?: boolean;
   roadDefectPins?: Array<{ id: string; title: string; coordinate: LngLat; isCritical?: boolean }>;
+  /** Working 3D Smart CCTV Poles + sweeping FOV vision cones inside the 3D City Simulator */
+  cctvNodes?: DavangereCctvNode[];
+  cctvAlertStates?: Record<string, CctvNodeAlertState>;
+  showCctvPoles?: boolean;
+  onSelectCctvNode?: (nodeId: string) => void;
   zoomInSeq?: number;
   zoomOutSeq?: number;
   onSelectBus: (busId: string) => void;
@@ -1488,11 +1498,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       outerGround.renderOrder = 0;
       scene.add(outerGround);
 
-      const satOuter = buildSatelliteTilePlane(15, 3, 0.0, maxAniso, [75.915, 14.453], false, 0);
+      const satOuter = buildSatelliteTilePlane(15, 2, 0.0, maxAniso, [75.915, 14.453], false, 0);
       satOuter.mesh.renderOrder = 1;
-      const satMidHD = buildSatelliteTilePlane(17, 3, 0.0, maxAniso, [75.915, 14.456], true, 650);
+      const satMidHD = buildSatelliteTilePlane(17, 2, 0.0, maxAniso, [75.915, 14.456], true, 900);
       satMidHD.mesh.renderOrder = 2;
-      const satUltraCore = buildSatelliteTilePlane(18, 2, 0.0, maxAniso, [75.918, 14.458], true, 1500);
+      const satUltraCore = buildSatelliteTilePlane(18, 1, 0.0, maxAniso, [75.918, 14.458], true, 2000);
       satUltraCore.mesh.renderOrder = 3;
       const satPlanes = [satOuter, satMidHD, satUltraCore];
       scene.add(satOuter.mesh, satMidHD.mesh, satUltraCore.mesh);
@@ -2924,6 +2934,135 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       buildRoadDefectMarkers();
       scene.add(roadDefectGroup);
 
+      // Working 3D Smart CCTV Poles (galvanized mast + sweeping pan-tilt dome + translucent 3D FOV cone + click inspection!)
+      const cctvPolesGroup = new THREE.Group();
+      const cctvPoleRefs: Array<{
+        id: string;
+        headGrp: THREE.Group;
+        baseYaw: number;
+        phase: number;
+        ledMat: THREE.MeshBasicMaterial;
+        coneMat: THREE.MeshBasicMaterial;
+        groundRingMat: THREE.MeshBasicMaterial;
+      }> = [];
+      const cctvNodesList = propsRef.current.cctvNodes ?? DAVANGERE_CCTV_NODES;
+      const poleSteelMat = new THREE.MeshStandardMaterial({
+        color: 0xdbe4ee,
+        metalness: 0.65,
+        roughness: 0.35,
+      });
+      const poleDarkMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        metalness: 0.4,
+        roughness: 0.5,
+      });
+      const domeLensMat = new THREE.MeshStandardMaterial({
+        color: 0x0891b2,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.55,
+        roughness: 0.15,
+        metalness: 0.8,
+      });
+
+      for (let ci = 0; ci < cctvNodesList.length; ci += 1) {
+        const node = cctvNodesList[ci]!;
+        const pw = projectToWorld(node.coordinate);
+        const safe = keepPointOutsideLakes({ x: pw.x, z: pw.z }, waterPolys2D, 1.6);
+
+        const poleGrp = new THREE.Group();
+        poleGrp.position.set(safe.x, 0.04, safe.z);
+
+        // Base plinth + mast + cantilevered camera arm
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.65, 10), poleDarkMat);
+        plinth.position.y = 0.32;
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 6.6, 10), poleSteelMat);
+        mast.position.y = 3.6;
+        const solarPanel = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.8), poleDarkMat);
+        solarPanel.position.set(0, 7.05, 0);
+        solarPanel.rotation.x = 0.28;
+
+        // Rotating Pan-Tilt Dome Camera Head + Glowing 3D FOV Scan Cone
+        const headGrp = new THREE.Group();
+        headGrp.position.set(0, 6.25, 0);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1.05), poleSteelMat);
+        arm.position.set(0, 0, 0.52);
+        const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.44, 14), poleSteelMat);
+        housing.position.set(0, -0.22, 0.96);
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55),
+          domeLensMat
+        );
+        dome.position.set(0, -0.38, 0.96);
+
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+        const statusLed = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), ledMat);
+        statusLed.position.set(0, 0.14, 0.96);
+
+        // Semi-transparent 3D Vision Cone projecting downward onto the road surface
+        const coneMat = new THREE.MeshBasicMaterial({
+          color: 0x06b6d4,
+          transparent: true,
+          opacity: 0.2,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const fovCone = new THREE.Mesh(new THREE.ConeGeometry(4.6, 11.5, 18, 1, true), coneMat);
+        fovCone.position.set(0, -3.2, 5.4);
+        fovCone.rotation.x = -Math.PI / 2.6;
+        fovCone.renderOrder = 14;
+
+        headGrp.add(arm, housing, dome, statusLed, fovCone);
+        const baseYaw = ((node.azimuthDeg * Math.PI) / 180);
+        headGrp.rotation.y = baseYaw;
+
+        // Ground radar halo around Smart Pole
+        const groundRingMat = new THREE.MeshBasicMaterial({
+          color: 0x06b6d4,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const groundRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.2, 28), groundRingMat);
+        groundRing.rotation.x = -Math.PI / 2;
+        groundRing.position.y = 0.26;
+        groundRing.renderOrder = 15;
+
+        const poleLabel = createLabelSprite(
+          `${node.poleCode} · CCTV AI`,
+          'rgba(8, 25, 38, 0.94)',
+          '#22D3EE',
+          '#ECFEFF',
+          11.2,
+          2.1
+        );
+        poleLabel.position.set(0, 8.9, 0);
+
+        // Larger invisible click hitbox so tapping a 3D CCTV pole is effortless
+        const hitBox = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.2, 2.2, 9.5, 8),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
+        );
+        hitBox.position.y = 4.75;
+
+        poleGrp.add(plinth, mast, solarPanel, headGrp, groundRing, poleLabel, hitBox);
+        poleGrp.traverse((child) => {
+          child.userData.cctvNodeId = node.id;
+        });
+
+        cctvPolesGroup.add(poleGrp);
+        cctvPoleRefs.push({
+          id: node.id,
+          headGrp,
+          baseYaw,
+          phase: ci * 1.15,
+          ledMat,
+          coneMat,
+          groundRingMat,
+        });
+      }
+      scene.add(cctvPolesGroup);
+
       // Glowing Blue Teardrop User / Home Location Pin + Concentric Cyan/Blue Radar Rings (matching reference image!)
       const homeWatchGrp = new THREE.Group();
       const homeRadiusRingMat = new THREE.MeshBasicMaterial({
@@ -3132,6 +3271,11 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
         const hits = raycaster.intersectObjects(scene.children, true);
         for (const hit of hits) {
           if (!isChainVisible(hit.object)) continue;
+          const cctvId = hit.object.userData?.cctvNodeId as string | undefined;
+          if (cctvId) {
+            propsRef.current.onSelectCctvNode?.(cctvId);
+            return;
+          }
           const ambId = hit.object.userData?.ambulanceId as string | undefined;
           if (ambId) {
             propsRef.current.onSelectAmbulance(ambId);
@@ -3732,6 +3876,33 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             }
           }
           roadDefectGroup.visible = Boolean(p.showRoadDefects);
+
+          // Animate sweeping 3D Smart CCTV Poles + Alert LED & FOV Cone colors
+          cctvPolesGroup.visible = p.showCctvPoles ?? true;
+          if (cctvPolesGroup.visible) {
+            const alertMap = p.cctvAlertStates ?? {};
+            for (const pole of cctvPoleRefs) {
+              const st = alertMap[pole.id] ?? 'monitoring';
+              pole.headGrp.rotation.y = pole.baseYaw + Math.sin(now * 0.00085 + pole.phase) * 0.36;
+              if (st === 'women_safety_alert' || st === 'tamper_alert') {
+                const alertHex = flip ? 0xff2b2b : 0x991b1b;
+                pole.ledMat.color.setHex(alertHex);
+                pole.coneMat.color.setHex(0xef4444);
+                pole.coneMat.opacity = flip ? 0.38 : 0.2;
+                pole.groundRingMat.color.setHex(0xef4444);
+              } else if (st === 'civic_defect') {
+                pole.ledMat.color.setHex(0xf59e0b);
+                pole.coneMat.color.setHex(0xf59e0b);
+                pole.coneMat.opacity = 0.28;
+                pole.groundRingMat.color.setHex(0xf59e0b);
+              } else {
+                pole.ledMat.color.setHex(flip ? 0x22d3ee : 0x10b981);
+                pole.coneMat.color.setHex(0x06b6d4);
+                pole.coneMat.opacity = 0.18;
+                pole.groundRingMat.color.setHex(0x06b6d4);
+              }
+            }
+          }
 
           const selAmb = simAmbulances.find((a) => a.unit.id === p.selectedAmbulanceId);
           if (selAmb && showAmbLayer) {

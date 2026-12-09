@@ -91,7 +91,7 @@ interface PartnerKeyItem {
 }
 
 type AdminTab = 'citizen_queue' | 'roadtrace' | 'api_keys' | 'audit';
-type ReportFilter = 'all' | 'open' | 'critical' | 'transit' | 'resolved';
+type ReportFilter = 'all' | 'open' | 'cctv' | 'critical' | 'transit' | 'resolved';
 type AuditFilter = 'all' | 'allowed' | 'blocked';
 
 interface AdminAiBriefingData {
@@ -101,10 +101,30 @@ interface AdminAiBriefingData {
   recommendations: AdminAiRecommendation[];
 }
 
+const FALLBACK_BEFORE_PHOTO = '/real-media/roadtrace/dvg-real/wm-karnataka-road-damage-1.jpg';
+const FALLBACK_AFTER_PHOTO = '/real-media/roadtrace/dvg-real/dscl-mandipet-2024.jpg';
+const FALLBACK_SEAL_LOGO = '/real-media/logos/karnataka-govt-seal.png';
+
+function resolveSafePhotoUrl(url: string | null | undefined, fallback: string): string {
+  if (!url || typeof url !== 'string') return fallback;
+  const trimmed = url.trim();
+  if (!trimmed) return fallback;
+  // Guard against truncated/corrupt base64 stubs that render as broken icons
+  if (trimmed.startsWith('data:image/') && trimmed.length < 96) return fallback;
+  return trimmed;
+}
+
+function handleImgFallback(e: React.SyntheticEvent<HTMLImageElement>, fallback: string) {
+  const img = e.currentTarget;
+  if (img.dataset.fallbackApplied === '1') return;
+  img.dataset.fallbackApplied = '1';
+  img.src = fallback;
+}
+
 function getPhotoSourceLabel(url: string | null | undefined, isAfter = false): string {
   if (!url) return 'No Photo Logged';
   if (url.startsWith('data:image/')) {
-    return isAfter ? 'Verified On-Site After Proof' : 'Citizen Live Camera Photo';
+    return isAfter ? 'Verified On-Site After Proof' : 'Live Camera / CCTV Edge Capture';
   }
   if (url.includes('/dscl-')) return 'DSCL Official Smart City Portal';
   if (url.includes('/wm-') || url.includes('/feed-') || url.includes('/footpath-')) {
@@ -143,6 +163,19 @@ function mapAuditActionMeta(action: string, outcome: string): {
         : `Security / RBAC Guard Blocked (${action.replace(/_/g, ' ')})`,
       category: 'SECURITY BLOCK',
       catCls: 'bg-rose-500/15 text-rose-500 border-rose-500/35',
+    };
+  }
+  if (a.includes('cctv')) {
+    return {
+      title:
+        outcome !== 'allowed'
+          ? 'Manipulated / Tampered CCTV Payload Blocked'
+          : 'Smart CCTV Edge AI Incident Auto-Dispatched',
+      category: 'CCTV EDGE AI',
+      catCls:
+        outcome !== 'allowed'
+          ? 'bg-rose-500/15 text-rose-500 border-rose-500/35'
+          : 'bg-cyan-500/15 text-cyan-400 border-cyan-500/35',
     };
   }
   if (a.includes('resolve') || a.includes('proof') || a.includes('witness')) {
@@ -621,8 +654,22 @@ export function AdminPortalClient({
     );
   }, []);
 
+  const isCctvReport = useCallback((r: CivicReport) => {
+    return (
+      r.title.toUpperCase().includes('[CCTV') ||
+      (r.authorityRefId?.toUpperCase().startsWith('CCTV-') ?? false) ||
+      r.corridor.toLowerCase().includes('cctv')
+    );
+  }, []);
+
+  const isWomenSafetyAlert = useCallback((r: CivicReport) => {
+    const t = `${r.title} ${r.description}`.toLowerCase();
+    return t.includes('women safety') || t.includes('distress') || t.includes('112');
+  }, []);
+
   const metrics = useMemo(() => {
     const open = reports.filter((r) => r.status !== 'resolved' && r.status !== 'rejected');
+    const cctv = reports.filter((r) => isCctvReport(r));
     const critical = open.filter(
       (r) => (r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore) >= 80
     );
@@ -636,6 +683,7 @@ export function AdminPortalClient({
     const blockedLogs = logs.filter((l) => l.outcome !== 'allowed').length;
     return {
       openCount: open.length,
+      cctvCount: cctv.length,
       criticalCount: critical.length,
       transitCount: transit.length,
       resolvedCount: resolved.length,
@@ -643,13 +691,16 @@ export function AdminPortalClient({
       activeKeys,
       blockedLogs,
     };
-  }, [isTransitOrRoadSafety, logs, partnerKeys, reports, rtSections]);
+  }, [isCctvReport, isTransitOrRoadSafety, logs, partnerKeys, reports, rtSections]);
 
   const filteredReports = useMemo(() => {
     const q = reportSearch.trim().toLowerCase();
     return reports.filter((r) => {
       const score = r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore;
       if (reportFilter === 'open' && (r.status === 'resolved' || r.status === 'rejected')) {
+        return false;
+      }
+      if (reportFilter === 'cctv' && !isCctvReport(r)) {
         return false;
       }
       if (
@@ -673,7 +724,7 @@ export function AdminPortalClient({
         r.id.toLowerCase().includes(q)
       );
     });
-  }, [isTransitOrRoadSafety, reportFilter, reportSearch, reports]);
+  }, [isCctvReport, isTransitOrRoadSafety, reportFilter, reportSearch, reports]);
 
   const filteredLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
@@ -995,6 +1046,7 @@ export function AdminPortalClient({
                     [
                       { id: 'all', label: `All Reports (${reports.length})` },
                       { id: 'open', label: `Active Queue (${metrics.openCount})` },
+                      { id: 'cctv', label: `CCTV Edge AI (${metrics.cctvCount})` },
                       { id: 'critical', label: `Critical ≥80 (${metrics.criticalCount})` },
                       { id: 'transit', label: `Transit & Road Safety (${metrics.transitCount})` },
                       { id: 'resolved', label: `Resolved (${metrics.resolvedCount})` },
@@ -1030,6 +1082,8 @@ export function AdminPortalClient({
                   <strong className="uppercase text-[#0d7480] dark:text-[#14b8a6]">
                     {reportFilter === 'critical'
                       ? 'Critical Priority ≥ 80/100'
+                      : reportFilter === 'cctv'
+                      ? 'Smart CCTV Edge AI Auto-Detections'
                       : reportFilter === 'open'
                       ? 'All Unresolved Open Queue'
                       : reportFilter === 'transit'
@@ -1075,9 +1129,13 @@ export function AdminPortalClient({
                 const priorityCalc = calculatePriorityScore(r.priorityInputs);
                 const score = r.overrideScore ?? priorityCalc.effectiveScore;
                 const cond = getConditionMeta(score);
-                const beforePhoto =
-                  r.photoDataUrl || '/real-media/roadtrace/dvg-real/wm-karnataka-road-damage-1.jpg';
-                const afterPhoto = r.repairEvidence?.afterPhotoDataUrl || null;
+                const beforePhoto = resolveSafePhotoUrl(r.photoDataUrl, FALLBACK_BEFORE_PHOTO);
+                const rawAfter = r.repairEvidence?.afterPhotoDataUrl || null;
+                const afterPhoto = rawAfter
+                  ? resolveSafePhotoUrl(rawAfter, FALLBACK_AFTER_PHOTO)
+                  : null;
+                const isCctv = isCctvReport(r);
+                const isWomenSafety = isWomenSafetyAlert(r);
                 const isBusy = busyReportId === r.id;
                 const duplicateMatch =
                   r.status !== 'resolved' &&
@@ -1116,11 +1174,17 @@ export function AdminPortalClient({
                           src={beforePhoto}
                           alt={r.title}
                           loading="lazy"
+                          onError={(e) => handleImgFallback(e, FALLBACK_BEFORE_PHOTO)}
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
                         <span className="absolute left-2 top-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-extrabold uppercase text-rose-300 backdrop-blur-xs">
-                          BEFORE · Reported
+                          {isCctv ? 'CCTV AI · DETECTED' : 'BEFORE · Reported'}
                         </span>
+                        {isWomenSafety && (
+                          <span className="absolute right-2 top-2 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white shadow">
+                            WOMEN SAFETY · 112/108
+                          </span>
+                        )}
                         <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[9.5px] font-semibold text-slate-200 backdrop-blur-xs">
                           Source: {getPhotoSourceLabel(beforePhoto, false)}
                         </span>
@@ -1145,6 +1209,7 @@ export function AdminPortalClient({
                             src={afterPhoto}
                             alt={`Resolved proof for ${r.title}`}
                             loading="lazy"
+                            onError={(e) => handleImgFallback(e, FALLBACK_AFTER_PHOTO)}
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                           />
                           <span className="absolute left-2 top-2 rounded-md bg-emerald-600/90 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
@@ -1403,13 +1468,11 @@ export function AdminPortalClient({
                 const linkedPub = PUBLIC_DAVANGERE_CONTRACTORS.find((c) =>
                   c.linkedRoadSectionIds.includes(sec.id)
                 );
-                const beforeUrl =
-                  sec.beforePhotoUrl ||
-                  '/real-media/roadtrace/dvg-real/wm-karnataka-road-damage-1.jpg';
-                const afterUrl =
-                  sectionPhotoDrafts[sec.id] ||
-                  sec.afterPhotoUrl ||
-                  '/real-media/roadtrace/dvg-real/dscl-mandipet-2024.jpg';
+                const beforeUrl = resolveSafePhotoUrl(sec.beforePhotoUrl, FALLBACK_BEFORE_PHOTO);
+                const afterUrl = resolveSafePhotoUrl(
+                  sectionPhotoDrafts[sec.id] || sec.afterPhotoUrl,
+                  FALLBACK_AFTER_PHOTO
+                );
                 const condTone =
                   truthCond.band === 'critical'
                     ? 'text-rose-500'
@@ -1448,6 +1511,7 @@ export function AdminPortalClient({
                           src={beforeUrl}
                           alt={`Before work on ${sec.name}`}
                           loading="lazy"
+                          onError={(e) => handleImgFallback(e, FALLBACK_BEFORE_PHOTO)}
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
                         <span className="absolute left-2 top-2 rounded bg-rose-600/90 px-2 py-0.5 text-[10px] font-extrabold text-white">
@@ -1472,6 +1536,7 @@ export function AdminPortalClient({
                           src={afterUrl}
                           alt={`After work on ${sec.name}`}
                           loading="lazy"
+                          onError={(e) => handleImgFallback(e, FALLBACK_AFTER_PHOTO)}
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
                         <span className="absolute left-2 top-2 rounded bg-emerald-600/90 px-2 py-0.5 text-[10px] font-extrabold text-white">
@@ -1529,6 +1594,7 @@ export function AdminPortalClient({
                                 <img
                                   src={linkedPub.logoUrl}
                                   alt={linkedPub.shortName}
+                                  onError={(e) => handleImgFallback(e, FALLBACK_SEAL_LOGO)}
                                   className="max-h-full max-w-full object-contain"
                                 />
                               </div>
@@ -1537,6 +1603,7 @@ export function AdminPortalClient({
                                 <img
                                   src={linkedPub.authorityLogoUrl}
                                   alt={linkedPub.authority}
+                                  onError={(e) => handleImgFallback(e, FALLBACK_SEAL_LOGO)}
                                   className="h-7 w-7 object-contain"
                                 />
                                 <span className="hud-mono text-[10px] font-black text-[#0f2430]">
@@ -2263,8 +2330,9 @@ export function AdminPortalClient({
             className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl border border-white/15 bg-[#0b1116] shadow-2xl"
           >
             <img
-              src={lightboxPhoto.url}
+              src={resolveSafePhotoUrl(lightboxPhoto.url, FALLBACK_BEFORE_PHOTO)}
               alt={lightboxPhoto.caption}
+              onError={(e) => handleImgFallback(e, FALLBACK_BEFORE_PHOTO)}
               className="max-h-[78vh] w-full object-contain"
             />
             <div className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-3 text-xs text-white">

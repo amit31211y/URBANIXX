@@ -52,6 +52,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" data-theme="light" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://server.arcgisonline.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://server.arcgisonline.com" />
+      </head>
       <body className="min-h-screen w-full overflow-x-hidden antialiased selection:bg-[#0d7480]/20">
         <ThemeProvider>
           <LocaleProvider>{children}</LocaleProvider>

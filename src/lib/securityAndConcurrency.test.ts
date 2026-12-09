@@ -3,7 +3,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PATCH as patchReportApi } from '@/app/api/reports/[id]/route';
-import { createReport, patchReport } from './communityStore';
+import { createReport, deleteReportById, patchReport } from './communityStore';
 import {
   authenticateOfficer,
   canPerformOfficerReview,
@@ -260,6 +260,9 @@ describe('URBANIX Admin Security, 3-Role RBAC & Multi-User Atomic Concurrency', 
   });
 
   it('E2E lifecycle: report -> verify -> repair -> citizen Not Fixed auto-reopen -> Fixed confirm + blocks direct API call without session token', async () => {
+    // Valid 1x1 PNG data URL so no broken image stub ever touches storage
+    const VALID_1X1_PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const created = await createReport({
       title: 'E2E Test Pothole on Shamanur Road',
       description: 'Deep asphalt edge break tested end-to-end across verify, repair and reopen.',
@@ -273,51 +276,55 @@ describe('URBANIX Admin Security, 3-Role RBAC & Multi-User Atomic Concurrency', 
     });
     expect(created.id).toBeTruthy();
 
-    // Direct PATCH without admin session cookie MUST be blocked with HTTP 403
-    const unauthRes = await patchReportApi(
-      new Request(`http://127.0.0.1:3000/api/reports/${created.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'resolve_with_evidence',
-          afterSummary: 'Attempting unauthorized direct API close without token',
-          verifiedBy: 'Attacker',
-          afterPhotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==',
+    try {
+      // Direct PATCH without admin session cookie MUST be blocked with HTTP 403
+      const unauthRes = await patchReportApi(
+        new Request(`http://127.0.0.1:3000/api/reports/${created.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'resolve_with_evidence',
+            afterSummary: 'Attempting unauthorized direct API close without token',
+            verifiedBy: 'Attacker',
+            afterPhotoDataUrl: VALID_1X1_PNG,
+          }),
         }),
-      }),
-      { params: Promise.resolve({ id: created.id }) }
-    );
-    expect(unauthRes.status).toBe(403);
+        { params: Promise.resolve({ id: created.id }) }
+      );
+      expect(unauthRes.status).toBe(403);
 
-    // Officer verifies & resolves with after photo
-    const verified = await patchReport(created.id, { action: 'review', status: 'verified' });
-    expect(verified?.status).toBe('verified');
+      // Officer verifies & resolves with after photo
+      const verified = await patchReport(created.id, { action: 'review', status: 'verified' });
+      expect(verified?.status).toBe('verified');
 
-    const resolved = await patchReport(created.id, {
-      action: 'resolve_with_evidence',
-      afterSummary: 'Re-compacted sub-base and laid fresh BC patch.',
-      verifiedBy: 'DCC Field Engineer',
-      walkabilityDelta: 'Restored flush carriageway',
-      afterPhotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==',
-    });
-    expect(resolved?.status).toBe('resolved');
+      const resolved = await patchReport(created.id, {
+        action: 'resolve_with_evidence',
+        afterSummary: 'Re-compacted sub-base and laid fresh BC patch.',
+        verifiedBy: 'DCC Field Engineer',
+        walkabilityDelta: 'Restored flush carriageway',
+        afterPhotoDataUrl: VALID_1X1_PNG,
+      });
+      expect(resolved?.status).toBe('resolved');
 
-    // Citizen reports "Not Fixed" -> MUST automatically reopen ticket & increment reopenedCount
-    const reopened = await patchReport(created.id, {
-      action: 'citizen_confirm_repair',
-      worked: false,
-      note: 'Edge crater still present after rain.',
-    });
-    expect(reopened?.status).toBe('under_review');
-    expect(reopened?.citizenRepairConfirmed).toBe(false);
-    expect(reopened?.reopenedCount).toBe(1);
+      // Citizen reports "Not Fixed" -> MUST automatically reopen ticket & increment reopenedCount
+      const reopened = await patchReport(created.id, {
+        action: 'citizen_confirm_repair',
+        worked: false,
+        note: 'Edge crater still present after rain.',
+      });
+      expect(reopened?.status).toBe('under_review');
+      expect(reopened?.citizenRepairConfirmed).toBe(false);
+      expect(reopened?.reopenedCount).toBe(1);
 
-    // After genuine rework, citizen confirms "Fixed"
-    const confirmed = await patchReport(created.id, {
-      action: 'citizen_confirm_repair',
-      worked: true,
-      note: 'Fixed properly now.',
-    });
-    expect(confirmed?.citizenRepairConfirmed).toBe(true);
+      // After genuine rework, citizen confirms "Fixed"
+      const confirmed = await patchReport(created.id, {
+        action: 'citizen_confirm_repair',
+        worked: true,
+        note: 'Fixed properly now.',
+      });
+      expect(confirmed?.citizenRepairConfirmed).toBe(true);
+    } finally {
+      await deleteReportById(created.id);
+    }
   });
 });

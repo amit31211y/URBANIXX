@@ -165,28 +165,49 @@ async function ensureStore(): Promise<CivicReport[]> {
     const raw = await fs.readFile(STORE_PATH, 'utf8');
     const parsed = JSON.parse(raw) as CivicReport[];
     if (Array.isArray(parsed) && parsed.length > 0) {
-      // Hydrate latest demo media paths onto seed demo records if missing from older runtime JSON
+      // Hydrate latest demo media paths onto seed demo records & scrub any truncated test data URLs
       const seedMap = new Map(SEED_DEMO_REPORTS.map((r) => [r.id, r]));
       let dirty = false;
+      const isTruncatedDataUrl = (val: string | null | undefined) =>
+        typeof val === 'string' && val.startsWith('data:image/') && val.length < 96;
+
       const hydrated = parsed.map((rep) => {
-        const seed = seedMap.get(rep.id);
-        if (seed && (rep.photoDataUrl !== seed.photoDataUrl || !rep.assignedDepartment)) {
-          dirty = true;
-          return {
-            ...rep,
-            photoDataUrl: seed.photoDataUrl,
-            mediaType: seed.mediaType ?? 'photo',
-            aiVerification: seed.aiVerification ?? rep.aiVerification ?? null,
-            indianRoadAi: seed.indianRoadAi ?? rep.indianRoadAi ?? null,
-            assignedDepartment: rep.assignedDepartment ?? seed.assignedDepartment,
-            slaHours: rep.slaHours ?? seed.slaHours,
-            slaDeadlineIso: rep.slaDeadlineIso ?? seed.slaDeadlineIso,
-            wardNumber: rep.wardNumber ?? seed.wardNumber,
-            cagReference: rep.cagReference ?? seed.cagReference ?? null,
-          };
-        }
-        return rep;
-      });
+          const seed = seedMap.get(rep.id);
+          let nextRep = rep;
+          if (isTruncatedDataUrl(nextRep.photoDataUrl)) {
+            dirty = true;
+            nextRep = { ...nextRep, photoDataUrl: null };
+          }
+          if (
+            nextRep.repairEvidence &&
+            isTruncatedDataUrl(nextRep.repairEvidence.afterPhotoDataUrl)
+          ) {
+            dirty = true;
+            nextRep = {
+              ...nextRep,
+              repairEvidence: {
+                ...nextRep.repairEvidence,
+                afterPhotoDataUrl: '/real-media/roadtrace/dvg-real/dscl-mandipet-2024.jpg',
+              },
+            };
+          }
+          if (seed && (nextRep.photoDataUrl !== seed.photoDataUrl || !nextRep.assignedDepartment)) {
+            dirty = true;
+            return {
+              ...nextRep,
+              photoDataUrl: seed.photoDataUrl,
+              mediaType: seed.mediaType ?? 'photo',
+              aiVerification: seed.aiVerification ?? nextRep.aiVerification ?? null,
+              indianRoadAi: seed.indianRoadAi ?? nextRep.indianRoadAi ?? null,
+              assignedDepartment: nextRep.assignedDepartment ?? seed.assignedDepartment,
+              slaHours: nextRep.slaHours ?? seed.slaHours,
+              slaDeadlineIso: nextRep.slaDeadlineIso ?? seed.slaDeadlineIso,
+              wardNumber: nextRep.wardNumber ?? seed.wardNumber,
+              cagReference: nextRep.cagReference ?? seed.cagReference ?? null,
+            };
+          }
+          return nextRep;
+        });
       for (const seed of SEED_DEMO_REPORTS) {
         if (!hydrated.some((r) => r.id === seed.id)) {
           hydrated.push(seed);
@@ -659,6 +680,135 @@ export async function patchReport(
 ): Promise<CivicReport | null> {
   const res = await patchReportWithVoter(id, payload, null);
   return res ? res.report : null;
+}
+
+/**
+ * Persists a server-verified Smart CCTV Edge AI detection directly into the live municipal
+ * queue so all 3 Admin Portals (Super Admin, DCC Officer, Transit & 108) receive it immediately.
+ */
+export async function createCctvAiReport(params: {
+  poleCode: string;
+  cameraName: string;
+  corridor: string;
+  wardNumber: number;
+  coordinate: LngLat;
+  title: string;
+  description: string;
+  category: IssueCategory;
+  priorityScore: number;
+  deterministicScore: number;
+  severityBand: 'low' | 'moderate' | 'high' | 'critical';
+  assignedDepartment: string;
+  slaHours: number;
+  photoDataUrl: string | null;
+  authorityRefId: string;
+  feedDisclosure: string;
+  hmacSignature: string;
+  isDemoFeed: boolean;
+}): Promise<CivicReport> {
+  return withFileLock(STORE_PATH, async () => {
+    const reports = await ensureStore();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const reportId = `cctv-${nowMs}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const storedPhotoUrl =
+      params.photoDataUrl &&
+      params.photoDataUrl.startsWith('data:image/') &&
+      isSupabaseConfigured()
+        ? await uploadEvidencePhotoToSupabase(params.photoDataUrl, 'before', reportId)
+        : params.photoDataUrl ?? null;
+
+    const pNorm = Math.max(0.4, Math.min(1, params.priorityScore / 100));
+    const report: CivicReport = {
+      id: reportId,
+      title: params.title,
+      description: `${params.description} [Verified HMAC Digest: ${params.hmacSignature.slice(0, 16)}…]`,
+      category: params.category,
+      locationLabel: `${params.poleCode} · ${params.cameraName}`,
+      corridor: params.corridor,
+      coordinate: params.coordinate,
+      status: 'verified',
+      priorityInputs: {
+        severity: pNorm,
+        pedestrianImpact: pNorm,
+        safetyRisk: pNorm,
+        repeatHistory: 0.5,
+        locationImportance: 1,
+      },
+      overrideScore: params.priorityScore,
+      overrideReason: `Server-verified 3-Frame CCTV Edge AI consensus (${params.poleCode})`,
+      confirmations: 1,
+      followers: 1,
+      comments: [
+        {
+          id: `cmt-${nowMs}-cctv`,
+          authorLabel: `URBANIX CCTV Edge AI (${params.poleCode})`,
+          text: `${params.feedDisclosure} · Server HMAC-SHA256 verified (${params.hmacSignature.slice(0, 12)}…).`,
+          language: 'en',
+          createdAt: now,
+          isDemo: params.isDemoFeed,
+        },
+      ],
+      repairEvidence: null,
+      photoDataUrl: storedPhotoUrl,
+      videoDataUrl: null,
+      mediaType: storedPhotoUrl ? 'photo' : 'none',
+      aiVerification: {
+        score: params.deterministicScore,
+        verdict: 'verified_authentic',
+        mediaChecked: storedPhotoUrl ? 'photo' : 'none',
+        mediaQualityNote: `3-Frame Anti-Tamper Edge AI (${params.poleCode} · ${params.feedDisclosure})`,
+        reasons: [
+          `3-frame temporal consensus verified server-side (${params.deterministicScore}/100 signal).`,
+          `HMAC-SHA256 frame digest bound: ${params.hmacSignature.slice(0, 14)}…`,
+        ],
+        checkedAt: now,
+      },
+      indianRoadAi: {
+        predictedCategory: params.category,
+        detectedDefectLabel: params.title.replace(/^\[CCTV AI[^\]]*\]\s*/i, ''),
+        severityBand: params.severityBand,
+        ircComplianceRisk: params.severityBand === 'critical' || params.severityBand === 'high',
+        suggestedDepartment: params.assignedDepartment,
+        suggestedSlaHours: params.slaHours,
+        confidencePct: params.deterministicScore,
+        modelDisclosure:
+          'URBANIX Anti-Tamper 3-Frame Edge Vision Engine (deterministic pixel telemetry + server-side consensus re-evaluation).',
+        signals: [params.description],
+      },
+      assignedDepartment: params.assignedDepartment,
+      slaHours: params.slaHours,
+      slaDeadlineIso: new Date(nowMs + params.slaHours * 3_600_000).toISOString(),
+      wardNumber: params.wardNumber,
+      authorityRefId: params.authorityRefId,
+      isAuthorityNotice: false,
+      citizenRepairConfirmed: false,
+      reopenedCount: 0,
+      language: 'en',
+      createdAt: now,
+      updatedAt: now,
+      statusLabel: params.isDemoFeed ? 'DEMO_SIMULATED' : 'VERIFIED',
+      isDemo: params.isDemoFeed,
+    };
+
+    reports.unshift(report);
+    await saveStore(reports);
+    if (isSupabaseConfigured()) {
+      await sbUpsertReport(report);
+    }
+    return report;
+  });
+}
+
+export async function deleteReportById(id: string): Promise<boolean> {
+  return withFileLock(STORE_PATH, async () => {
+    const reports = await ensureStore();
+    const filtered = reports.filter((r) => r.id !== id);
+    if (filtered.length === reports.length) return false;
+    await saveStore(filtered);
+    return true;
+  });
 }
 
 /**
