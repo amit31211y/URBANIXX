@@ -54,6 +54,10 @@ import {
   type DavangereCctvNode,
 } from '@/data/davangereCctvNodes';
 import type {
+  LiveOverheadAircraft,
+  TacticalOpticalMode,
+} from '@/domain/godsEyeIntel';
+import type {
   MapLayerVisibility,
   WasteVehicleRole,
   WasteVehicleState,
@@ -142,6 +146,11 @@ interface DavangereThreeGameWorldProps {
   cctvAlertStates?: Record<string, CctvNodeAlertState>;
   showCctvPoles?: boolean;
   onSelectCctvNode?: (nodeId: string) => void;
+  /** God's-Eye-View Tactical Optical Mode (STD / OPS / NVG / FLIR) */
+  opticalMode?: TacticalOpticalMode;
+  /** Real live ADS-B overhead aircraft around Davangere/Karnataka from /api/live-intel */
+  liveAircraft?: LiveOverheadAircraft[];
+  showAirspace?: boolean;
   zoomInSeq?: number;
   zoomOutSeq?: number;
   onSelectBus: (busId: string) => void;
@@ -3063,6 +3072,100 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       }
       scene.add(cctvPolesGroup);
 
+      // GOD'S-EYE-VIEW 3D LIVE ADS-B AIRSPACE LAYER (Real Overhead Flights around Davangere/Karnataka!)
+      const airspaceGroup = new THREE.Group();
+      const jetBodyMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+        metalness: 0.7,
+      });
+      const jetWingMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+        metalness: 0.6,
+      });
+      const jetContrailMat = new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const jetDropLineMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.28,
+      });
+
+      const airspaceSlots: Array<{
+        root: THREE.Group;
+        jet: THREE.Group;
+        dropLine: THREE.Line;
+        label: THREE.Sprite;
+        headingRad: number;
+        speedUnitsPerSec: number;
+        altitudeY: number;
+        callsign: string;
+        active: boolean;
+      }> = [];
+
+      const MAX_3D_AIRCRAFT = 10;
+      let lastAircraftSignature = '';
+
+      for (let ai = 0; ai < MAX_3D_AIRCRAFT; ai += 1) {
+        const root = new THREE.Group();
+        root.visible = false;
+
+        const jet = new THREE.Group();
+        const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 3.6, 8), jetBodyMat);
+        fuselage.rotation.x = Math.PI / 2;
+        const mainWings = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.08, 0.9), jetWingMat);
+        mainWings.position.set(0, 0, -0.15);
+        const tailWings = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.07, 0.5), jetWingMat);
+        tailWings.position.set(0, 0.05, -1.55);
+        const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.65), jetWingMat);
+        tailFin.position.set(0, 0.42, -1.52);
+        const contrail = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 16), jetContrailMat);
+        contrail.rotation.x = -Math.PI / 2;
+        contrail.position.set(0, 0, -9.8);
+        jet.add(fuselage, mainWings, tailWings, tailFin, contrail);
+
+        const dropGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, -45, 0),
+        ]);
+        const dropLine = new THREE.Line(dropGeo, jetDropLineMat);
+
+        const label = createLabelSprite(
+          `FLT-${ai + 1}`,
+          'rgba(5, 18, 32, 0.92)',
+          '#38BDF8',
+          '#E0F2FE',
+          10.8,
+          1.95
+        );
+        label.position.set(0, 3.2, 0);
+
+        root.add(jet, dropLine, label);
+        airspaceGroup.add(root);
+        airspaceSlots.push({
+          root,
+          jet,
+          dropLine,
+          label,
+          headingRad: 0,
+          speedUnitsPerSec: 3.4,
+          altitudeY: 42,
+          callsign: '',
+          active: false,
+        });
+      }
+      scene.add(airspaceGroup);
+
       // Glowing Blue Teardrop User / Home Location Pin + Concentric Cyan/Blue Radar Rings (matching reference image!)
       const homeWatchGrp = new THREE.Group();
       const homeRadiusRingMat = new THREE.MeshBasicMaterial({
@@ -3904,6 +4007,83 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
             }
           }
 
+          // Animate God's-Eye-View 3D Live ADS-B Overhead Aircraft across Davangere sky
+          const showAir = p.showAirspace ?? true;
+          const livePlanes = p.liveAircraft ?? [];
+          airspaceGroup.visible = showAir && livePlanes.length > 0;
+          if (airspaceGroup.visible) {
+            const sig = livePlanes
+              .slice(0, MAX_3D_AIRCRAFT)
+              .map((a) => `${a.hex}:${a.altitudeFt}`)
+              .join('|');
+            if (sig !== lastAircraftSignature) {
+              lastAircraftSignature = sig;
+              for (let ai = 0; ai < MAX_3D_AIRCRAFT; ai += 1) {
+                const slot = airspaceSlots[ai]!;
+                const ac = livePlanes[ai];
+                if (!ac) {
+                  slot.active = false;
+                  slot.root.visible = false;
+                  continue;
+                }
+                // Project bearing from Davangere center into visible 3D airspace dome (radius 26..140 units)
+                const dLon = ac.lon - DAVANGERE_CENTER[0];
+                const dLat = ac.lat - DAVANGERE_CENTER[1];
+                const bearingRad = Math.atan2(dLon, dLat);
+                const scaledRadius = Math.max(22, Math.min(138, 22 + (ac.distanceKm / 300) * 116));
+                const startX = Math.sin(bearingRad) * scaledRadius;
+                const startZ = -Math.cos(bearingRad) * scaledRadius;
+                const altY = Math.max(28, Math.min(68, 28 + (ac.altitudeFt / 40000) * 38));
+                const hdgRad = ((ac.headingDeg || 135) * Math.PI) / 180;
+
+                slot.root.position.set(startX, altY, startZ);
+                slot.jet.rotation.y = Math.atan2(Math.sin(hdgRad), -Math.cos(hdgRad));
+                slot.headingRad = hdgRad;
+                slot.altitudeY = altY;
+                slot.speedUnitsPerSec = Math.max(2.2, Math.min(6.2, (ac.speedKt || 350) / 85));
+
+                const posAttr = slot.dropLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+                posAttr.setXYZ(1, 0, -altY + 0.3, 0);
+                posAttr.needsUpdate = true;
+
+                const flLabel = `${ac.callsign} · FL${Math.round(ac.altitudeFt / 100)}`;
+                if (slot.callsign !== flLabel) {
+                  slot.callsign = flLabel;
+                  const nextSprite = createLabelSprite(
+                    flLabel,
+                    'rgba(5, 18, 32, 0.92)',
+                    '#38BDF8',
+                    '#E0F2FE',
+                    10.8,
+                    1.95
+                  );
+                  const oldMat = slot.label.material as THREE.SpriteMaterial;
+                  oldMat.map?.dispose();
+                  oldMat.dispose();
+                  slot.label.material = nextSprite.material;
+                }
+                slot.active = true;
+                slot.root.visible = true;
+              }
+            }
+
+            for (const slot of airspaceSlots) {
+              if (!slot.active) continue;
+              if (p.isPlaying) {
+                const vx = Math.sin(slot.headingRad) * slot.speedUnitsPerSec;
+                const vz = -Math.cos(slot.headingRad) * slot.speedUnitsPerSec;
+                slot.root.position.x += vx * dt;
+                slot.root.position.z += vz * dt;
+                // Wrap smoothly across Davangere 3D airspace dome so jets stay overhead
+                const distFromCenter = Math.hypot(slot.root.position.x, slot.root.position.z);
+                if (distFromCenter > 165) {
+                  slot.root.position.x = -slot.root.position.x * 0.85;
+                  slot.root.position.z = -slot.root.position.z * 0.85;
+                }
+              }
+            }
+          }
+
           const selAmb = simAmbulances.find((a) => a.unit.id === p.selectedAmbulanceId);
           if (selAmb && showAmbLayer) {
             ambBeaconGrp.visible = true;
@@ -4232,6 +4412,16 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
     };
   }, []);
 
+  const optMode: TacticalOpticalMode = props.opticalMode ?? 'std';
+  const opticalFilterCss =
+    optMode === 'ops'
+      ? 'contrast(1.18) saturate(0.72) brightness(0.86) hue-rotate(175deg)'
+      : optMode === 'nvg'
+      ? 'contrast(1.36) brightness(1.08) sepia(0.9) hue-rotate(84deg) saturate(1.95)'
+      : optMode === 'flir'
+      ? 'contrast(1.48) saturate(2.35) hue-rotate(196deg) brightness(0.95)'
+      : 'none';
+
   return (
     <div
       className={
@@ -4253,9 +4443,82 @@ export function DavangereThreeGameWorld(props: DavangereThreeGameWorldProps) {
       ) : (
         <div
           ref={mountRef}
+          style={{ filter: opticalFilterCss, transition: 'filter 220ms ease' }}
           className="h-full w-full cursor-grab active:cursor-grabbing"
           aria-label="DAVANGERE ONE HD Satellite and OSM 3D City Simulator"
         />
+      )}
+
+      {/* GOD'S-EYE-VIEW TACTICAL OPTICAL RETICLE & SCANLINE FRAME (GPU-ZERO OVERLAY IN OPS / NVG / FLIR) */}
+      {!webglError && optMode !== 'std' && (
+        <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+          <div
+            className="absolute inset-0 opacity-20"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(0deg, rgba(0,0,0,0.45) 0px, rgba(0,0,0,0.45) 1px, transparent 1px, transparent 4px)',
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              boxShadow:
+                optMode === 'nvg'
+                  ? 'inset 0 0 110px rgba(6, 78, 59, 0.72)'
+                  : optMode === 'flir'
+                  ? 'inset 0 0 110px rgba(124, 45, 18, 0.65)'
+                  : 'inset 0 0 100px rgba(8, 47, 73, 0.68)',
+            }}
+          />
+          {/* Subtle Center Crosshair Reticle */}
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <div
+              className={`h-14 w-14 rounded-full border ${
+                optMode === 'nvg'
+                  ? 'border-emerald-400/50'
+                  : optMode === 'flir'
+                  ? 'border-amber-400/55'
+                  : 'border-cyan-400/50'
+              }`}
+            />
+            <div
+              className={`absolute left-1/2 top-[-10px] h-4 w-px -translate-x-1/2 ${
+                optMode === 'nvg'
+                  ? 'bg-emerald-400/60'
+                  : optMode === 'flir'
+                  ? 'bg-amber-400/65'
+                  : 'bg-cyan-400/60'
+              }`}
+            />
+            <div
+              className={`absolute bottom-[-10px] left-1/2 h-4 w-px -translate-x-1/2 ${
+                optMode === 'nvg'
+                  ? 'bg-emerald-400/60'
+                  : optMode === 'flir'
+                  ? 'bg-amber-400/65'
+                  : 'bg-cyan-400/60'
+              }`}
+            />
+            <div
+              className={`absolute left-[-10px] top-1/2 h-px w-4 -translate-y-1/2 ${
+                optMode === 'nvg'
+                  ? 'bg-emerald-400/60'
+                  : optMode === 'flir'
+                  ? 'bg-amber-400/65'
+                  : 'bg-cyan-400/60'
+              }`}
+            />
+            <div
+              className={`absolute right-[-10px] top-1/2 h-px w-4 -translate-y-1/2 ${
+                optMode === 'nvg'
+                  ? 'bg-emerald-400/60'
+                  : optMode === 'flir'
+                  ? 'bg-amber-400/65'
+                  : 'bg-cyan-400/60'
+              }`}
+            />
+          </div>
+        </div>
       )}
 
       {/* Sleek Monochrome Studio 360° Rotate & Smooth Zoom Controls (hidden in Minimal Reference-Image HUD mode) */}

@@ -1,7 +1,8 @@
 'use client';
 /* eslint-disable @next/next/no-img-element */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -20,7 +21,9 @@ import {
   MapPin,
   Moon,
   Phone,
+  Plane,
   Plus,
+  Radio,
   RefreshCw,
   ScrollText,
   Send,
@@ -29,11 +32,16 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Video,
   Wrench,
   X,
   ZoomIn,
 } from 'lucide-react';
 import type { AdminAiRecommendation } from '@/app/api/admin/ai-briefing/route';
+import {
+  DAVANGERE_CCTV_NODES,
+  type DavangereCctvNode,
+} from '@/data/davangereCctvNodes';
 import type { AdminSession, AuditLogEntry } from '@/lib/adminAuth';
 import type { KeyOrigin, ProviderProbeStatus } from '@/lib/adminApiKeys';
 import {
@@ -51,7 +59,14 @@ import {
 import type { CivicReport } from '@/domain/types';
 import { useTheme } from '@/i18n/ThemeContext';
 import { AdminRepairProofModal } from './AdminRepairProofModal';
+import { GodsEyeAdminIntelGrid, useGodsEyeLiveIntel } from './GodsEyeIntelHud';
+import type { LiveStreamCapturePayload } from './LiveAiCctvStream';
 import { UrbanixLogo } from './UrbanixLogo';
+
+const LiveAiCctvStream = dynamic(
+  () => import('./LiveAiCctvStream').then((mod) => mod.LiveAiCctvStream),
+  { ssr: false }
+);
 
 interface AdminPortalClientProps {
   initialSession: AdminSession;
@@ -90,8 +105,8 @@ interface PartnerKeyItem {
   active: boolean;
 }
 
-type AdminTab = 'citizen_queue' | 'roadtrace' | 'api_keys' | 'audit';
-type ReportFilter = 'all' | 'open' | 'cctv' | 'critical' | 'transit' | 'resolved';
+type AdminTab = 'citizen_queue' | 'live_ops' | 'roadtrace' | 'api_keys' | 'audit';
+type ReportFilter = 'all' | 'open' | 'overdue' | 'cctv' | 'critical' | 'transit' | 'resolved';
 type AuditFilter = 'all' | 'allowed' | 'blocked';
 
 interface AdminAiBriefingData {
@@ -378,6 +393,12 @@ export function AdminPortalClient({
       : 'civic_officer'
   );
   const [freshPlainKey, setFreshPlainKey] = useState<string | null>(null);
+  const [selectedLiveCam, setSelectedLiveCam] = useState<DavangereCctvNode>(
+    DAVANGERE_CCTV_NODES[0]!
+  );
+  const [liveCamDispatching, setLiveCamDispatching] = useState(false);
+  const liveCamCaptureRef = useRef<(() => Promise<LiveStreamCapturePayload | null>) | null>(null);
+  const { intel: liveIntel } = useGodsEyeLiveIntel(60_000);
 
   const showToast = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ text, tone });
@@ -667,8 +688,17 @@ export function AdminPortalClient({
     return t.includes('women safety') || t.includes('distress') || t.includes('112');
   }, []);
 
+  const isOverdueSla = useCallback((r: CivicReport) => {
+    if (r.status === 'resolved' || r.status === 'rejected') return false;
+    const createdMs = Date.parse(r.createdAt);
+    if (!Number.isFinite(createdMs)) return false;
+    const slaHrs = r.slaHours ?? 48;
+    return Date.now() - createdMs > slaHrs * 3_600_000;
+  }, []);
+
   const metrics = useMemo(() => {
     const open = reports.filter((r) => r.status !== 'resolved' && r.status !== 'rejected');
+    const overdue = open.filter((r) => isOverdueSla(r));
     const cctv = reports.filter((r) => isCctvReport(r));
     const critical = open.filter(
       (r) => (r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore) >= 80
@@ -683,6 +713,7 @@ export function AdminPortalClient({
     const blockedLogs = logs.filter((l) => l.outcome !== 'allowed').length;
     return {
       openCount: open.length,
+      overdueCount: overdue.length,
       cctvCount: cctv.length,
       criticalCount: critical.length,
       transitCount: transit.length,
@@ -691,13 +722,16 @@ export function AdminPortalClient({
       activeKeys,
       blockedLogs,
     };
-  }, [isCctvReport, isTransitOrRoadSafety, logs, partnerKeys, reports, rtSections]);
+  }, [isCctvReport, isOverdueSla, isTransitOrRoadSafety, logs, partnerKeys, reports, rtSections]);
 
   const filteredReports = useMemo(() => {
     const q = reportSearch.trim().toLowerCase();
     return reports.filter((r) => {
       const score = r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore;
       if (reportFilter === 'open' && (r.status === 'resolved' || r.status === 'rejected')) {
+        return false;
+      }
+      if (reportFilter === 'overdue' && !isOverdueSla(r)) {
         return false;
       }
       if (reportFilter === 'cctv' && !isCctvReport(r)) {
@@ -724,7 +758,105 @@ export function AdminPortalClient({
         r.id.toLowerCase().includes(q)
       );
     });
-  }, [isCctvReport, isTransitOrRoadSafety, reportFilter, reportSearch, reports]);
+  }, [isCctvReport, isOverdueSla, isTransitOrRoadSafety, reportFilter, reportSearch, reports]);
+
+  const handleExportIssuesCsv = () => {
+    const header = [
+      'Ticket ID',
+      'Title',
+      'Category',
+      'Status',
+      'Priority Score',
+      'Location',
+      'Corridor',
+      'Latitude',
+      'Longitude',
+      'Assigned Department',
+      'SLA Hours',
+      'Has Repair Proof',
+      'Created At (IST)',
+    ];
+    const rows = filteredReports.map((r) => {
+      const score = r.overrideScore ?? calculatePriorityScore(r.priorityInputs).effectiveScore;
+      return [
+        r.id,
+        r.title.replace(/"/g, '""'),
+        r.category,
+        r.status,
+        String(score),
+        r.locationLabel.replace(/"/g, '""'),
+        r.corridor.replace(/"/g, '""'),
+        String(r.coordinate[1]),
+        String(r.coordinate[0]),
+        (r.assignedDepartment ?? 'Unassigned').replace(/"/g, '""'),
+        String(r.slaHours ?? 48),
+        r.repairEvidence?.afterPhotoDataUrl ? 'YES' : 'NO',
+        formatIstTimestamp(r.createdAt),
+      ]
+        .map((v) => `"${v}"`)
+        .join(',');
+    });
+    const csv = [header.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `urbanix-davangere-issues-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${filteredReports.length} citizen issues to CSV.`, 'ok');
+  };
+
+  const handleAdminLiveCctvCapture = async () => {
+    setLiveCamDispatching(true);
+    try {
+      const payload = await liveCamCaptureRef.current?.();
+      if (!payload || payload.frames.length < 3) {
+        showToast('Wait 1 second for the live HD stream to buffer before capturing 3 frames.', 'err');
+        return;
+      }
+      const res = await fetch('/api/cctv/detect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cameraId: selectedLiveCam.id,
+          feedMode: payload.feedMode,
+          frames: payload.frames,
+          neuralSummary: payload.neuralSummary,
+          frameDataUrl: payload.frameDataUrl,
+          autoDispatchToAdmin: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        dispatchedReport?: CivicReport | null;
+      };
+      if (!res.ok) {
+        showToast(data.error || 'Blocked by Anti-Tamper CCTV Guard.', 'err');
+        return;
+      }
+      if (data.dispatchedReport) {
+        setReports((prev) => [
+          data.dispatchedReport!,
+          ...prev.filter((r) => r.id !== data.dispatchedReport!.id),
+        ]);
+        showToast(
+          `Verified 3 live HD frames on ${selectedLiveCam.poleCode} & logged Ticket ${data.dispatchedReport.id}!`,
+          'ok'
+        );
+        await loadDashboardData(true);
+      } else {
+        showToast(
+          `Verified 3 live HD frames on ${selectedLiveCam.poleCode} (${payload.neuralSummary.persons} person, ${payload.neuralSummary.vehicles} vehicles) — corridor normal, zero false ticket.`,
+          'ok'
+        );
+      }
+    } catch {
+      showToast('Live CCTV capture verification failed.', 'err');
+    } finally {
+      setLiveCamDispatching(false);
+    }
+  };
 
   const filteredLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
@@ -833,6 +965,12 @@ export function AdminPortalClient({
                   label: `Issues (${metrics.openCount})`,
                   fullLabel: `Citizen Issues (${metrics.openCount})`,
                   icon: ClipboardCheck,
+                },
+                {
+                  id: 'live_ops',
+                  label: 'Live CCTV',
+                  fullLabel: 'Live Ops & HD CCTV',
+                  icon: Video,
                 },
                 {
                   id: 'roadtrace',
@@ -1046,9 +1184,10 @@ export function AdminPortalClient({
                     [
                       { id: 'all', label: `All Reports (${reports.length})` },
                       { id: 'open', label: `Active Queue (${metrics.openCount})` },
+                      { id: 'overdue', label: `SLA Overdue (${metrics.overdueCount})` },
                       { id: 'cctv', label: `CCTV Edge AI (${metrics.cctvCount})` },
                       { id: 'critical', label: `Critical ≥80 (${metrics.criticalCount})` },
-                      { id: 'transit', label: `Transit & Road Safety (${metrics.transitCount})` },
+                      { id: 'transit', label: `Transit & Safety (${metrics.transitCount})` },
                       { id: 'resolved', label: `Resolved (${metrics.resolvedCount})` },
                     ] as const
                   ).map((f) => (
@@ -1066,13 +1205,23 @@ export function AdminPortalClient({
                     </button>
                   ))}
                 </div>
-                <input
-                  type="search"
-                  value={reportSearch}
-                  onChange={(e) => setReportSearch(e.target.value)}
-                  placeholder="Search ward, issue ID, corridor..."
-                  className={`h-9 w-full rounded-lg border px-3 text-xs lg:w-64 ${inputCls}`}
-                />
+                <div className="flex w-full items-center gap-2 lg:w-auto">
+                  <input
+                    type="search"
+                    value={reportSearch}
+                    onChange={(e) => setReportSearch(e.target.value)}
+                    placeholder="Search ward, issue ID, corridor..."
+                    className={`h-9 flex-1 rounded-lg border px-3 text-xs lg:w-56 ${inputCls}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleExportIssuesCsv}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0d7480] px-3 text-xs font-bold text-white hover:opacity-90"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Export CSV</span>
+                  </button>
+                </div>
               </div>
 
               <div className={`flex flex-wrap items-center justify-between gap-2 text-[11px] ${mutedCls}`}>
@@ -1082,6 +1231,8 @@ export function AdminPortalClient({
                   <strong className="uppercase text-[#0d7480] dark:text-[#14b8a6]">
                     {reportFilter === 'critical'
                       ? 'Critical Priority ≥ 80/100'
+                      : reportFilter === 'overdue'
+                      ? 'SLA Overdue Unresolved Tickets'
                       : reportFilter === 'cctv'
                       ? 'Smart CCTV Edge AI Auto-Detections'
                       : reportFilter === 'open'
@@ -2175,6 +2326,152 @@ export function AdminPortalClient({
               </div>
             </div>
           </div>
+        )}
+
+        {/* ===================================================================
+            TAB 2: GOD'S-EYE LIVE OPS & CONTINUOUS HD NEURAL CCTV WALL
+           =================================================================== */}
+        {activeTab === 'live_ops' && (
+          <section className="space-y-4">
+            <GodsEyeAdminIntelGrid intel={liveIntel} isDark={isDark} />
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              {/* LEFT 7 COLS: LIVE HD CONTINUOUS HLS STREAM + 60 FPS COCO-SSD TRACKER */}
+              <div className={`space-y-3 rounded-2xl border p-4 lg:col-span-7 ${cardCls}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-sm font-extrabold">
+                      <Video className="h-4 w-4 text-cyan-500" />
+                      Live HD Neural Surveillance Command Wall — {selectedLiveCam.poleCode}
+                    </h2>
+                    <p className={`text-xs ${mutedCls}`}>
+                      {selectedLiveCam.name} · {selectedLiveCam.wardLabel} · {selectedLiveCam.assignedDepartment}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={liveCamDispatching}
+                    onClick={handleAdminLiveCctvCapture}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0d7480] px-3.5 text-xs font-extrabold text-white hover:opacity-90 disabled:opacity-60"
+                  >
+                    {liveCamDispatching ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {liveCamDispatching
+                        ? 'Verifying 3 Live Frames...'
+                        : 'Capture 3 Live Frames & Log Ticket'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Smart Pole Selector Strip */}
+                <div className="flex flex-wrap gap-1.5">
+                  {DAVANGERE_CCTV_NODES.map((node) => {
+                    const active = node.id === selectedLiveCam.id;
+                    return (
+                      <button
+                        key={node.id}
+                        type="button"
+                        onClick={() => setSelectedLiveCam(node)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                          active
+                            ? 'border-cyan-500 bg-cyan-600 text-white'
+                            : `${subCardCls} hover:border-cyan-500/60`
+                        }`}
+                      >
+                        <Radio className="h-3 w-3" />
+                        <span>{node.poleCode}</span>
+                        <span className="opacity-75">· W{node.wardNumber}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <LiveAiCctvStream node={selectedLiveCam} captureRef={liveCamCaptureRef} />
+              </div>
+
+              {/* RIGHT 5 COLS: DAVANGERE SMART POLE STATUS & LIVE OVERHEAD AIRSPACE TABLE */}
+              <div className="space-y-4 lg:col-span-5">
+                <div className={`space-y-2.5 rounded-2xl border p-4 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-cyan-500">
+                      <Radio className="h-3.5 w-3.5" />
+                      Active Davangere Smart Poles ({DAVANGERE_CCTV_NODES.length})
+                    </h3>
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-500">
+                      HD HLS LIVE
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {DAVANGERE_CCTV_NODES.map((pole) => {
+                      const active = pole.id === selectedLiveCam.id;
+                      return (
+                        <button
+                          key={pole.id}
+                          type="button"
+                          onClick={() => setSelectedLiveCam(pole)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-xs transition ${
+                            active
+                              ? 'border-cyan-500/60 bg-cyan-500/10'
+                              : `${subCardCls} hover:border-cyan-500/40`
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 font-extrabold">
+                              <span className="hud-mono text-cyan-500">{pole.poleCode}</span>
+                              <span className="truncate">{pole.name}</span>
+                            </div>
+                            <div className={`truncate text-[10.5px] ${mutedCls}`}>
+                              {pole.wardLabel} · Azimuth {pole.azimuthDeg}° · FOV {pole.fovDeg}°
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-500">
+                            {active ? 'VIEWING' : 'LIVE'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className={`space-y-2.5 rounded-2xl border p-4 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-500">
+                      <Plane className="h-3.5 w-3.5" />
+                      Live Overhead Airspace (adsb.lol · 180 nm)
+                    </h3>
+                    <span className="hud-mono text-[10px] font-bold text-sky-400">
+                      {liveIntel?.airspace.totalCount ?? 0} TRACKED
+                    </span>
+                  </div>
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                    {(liveIntel?.airspace.aircraft ?? []).slice(0, 6).map((ac) => (
+                      <div
+                        key={ac.hex}
+                        className={`hud-mono flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] ${subCardCls}`}
+                      >
+                        <div>
+                          <span className="font-extrabold text-sky-400">{ac.callsign}</span>{' '}
+                          <span className={`text-[10px] ${mutedCls}`}>({ac.aircraftType})</span>
+                        </div>
+                        <div className="text-[10.5px]">
+                          FL{Math.round(ac.altitudeFt / 100)} · {ac.speedKt}kt · {ac.distanceKm} km
+                        </div>
+                      </div>
+                    ))}
+                    {(!liveIntel || liveIntel.airspace.aircraft.length === 0) && (
+                      <div className={`py-3 text-center text-xs ${mutedCls}`}>
+                        Syncing live ADS-B transponders around Davangere...
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
         )}
 
         {/* ===================================================================

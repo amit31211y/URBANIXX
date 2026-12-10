@@ -100,8 +100,8 @@ const QUICK_JUMPS: QuickJumpItem[] = [
   },
   {
     id: 'leaderboard',
-    label: 'Contractors (9)',
-    sub: 'Real company logos & DLP',
+    label: 'DLP Tracker (9)',
+    sub: 'Anonymised contractor DLP',
     icon: Trophy,
     tab: 'more',
     moreTab: 'leaderboard',
@@ -192,8 +192,8 @@ export function MobilePhonePreviewStudio({
               {heading}
             </h1>
             <p className="text-xs leading-relaxed opacity-75">
-              Switch live between iOS and Android interfaces. Every tap inside the phone is 100%
-              functional and synced in real time with the Davangere Control Centre.
+              Switch live between iOS and Android interfaces. Every tap inside the phone is
+              interactive and synced in real time with the Davangere Control Centre.
             </p>
           </div>
 

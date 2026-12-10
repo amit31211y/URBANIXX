@@ -29,9 +29,13 @@ import type { CivicReport } from '@/domain/types';
 import { LiveAiCctvStream, type LiveStreamCapturePayload } from './LiveAiCctvStream';
 
 interface LivePublicCameraItem {
-  tflId: string;
+  id: string;
+  streamType: 'hls' | 'mp4';
+  hlsUrl?: string;
+  tflId?: string;
   name: string;
   provider: string;
+  qualityBadge: string;
   proxyVideoUrl: string;
 }
 
@@ -67,15 +71,17 @@ export function CctvEdgeConsoleModal({
 }: CctvEdgeConsoleModalProps) {
   const [selectedNode, setSelectedNode] = useState<DavangereCctvNode>(initialNode);
   const [catalogFeeds, setCatalogFeeds] = useState<LivePublicCameraItem[]>([]);
-  const [selectedPublicFeed, setSelectedPublicFeed] = useState<LivePublicCameraItem | null>(null);
+  const [selectedCatalogFeed, setSelectedCatalogFeed] = useState<LivePublicCameraItem | null>(null);
   const [hlsInput, setHlsInput] = useState('');
-  const [activeHlsUrl, setActiveHlsUrl] = useState<string | undefined>(undefined);
+  const [customHlsUrl, setCustomHlsUrl] = useState<string | undefined>(undefined);
 
   const [liveSummary, setLiveSummary] = useState<LiveTrackerSummary | null>(null);
   const [livePixel, setLivePixel] = useState<CctvFrameTelemetry | null>(null);
-  const [liveFps, setLiveFps] = useState(0);
+  const [liveNeuralFps, setLiveNeuralFps] = useState(0);
+  const [liveDisplayFps, setLiveDisplayFps] = useState(60);
+  const [liveVideoRes, setLiveVideoRes] = useState('800×600');
   const [liveBackend, setLiveBackend] = useState('webgl');
-  const [liveFeedMode, setLiveFeedMode] = useState<CctvFeedMode>('live_public_stream');
+  const [liveFeedMode, setLiveFeedMode] = useState<CctvFeedMode>('custom_hls_stream');
 
   const [dispatching, setDispatching] = useState(false);
   const [serverResult, setServerResult] = useState<{
@@ -92,7 +98,7 @@ export function CctvEdgeConsoleModal({
 
   const captureRef = useRef<(() => Promise<LiveStreamCapturePayload | null>) | null>(null);
 
-  // Load real live open-source traffic cameras from server catalog (/api/cctv/live-catalog)
+  // Load real live HD HLS + TfL public traffic cameras from /api/cctv/live-catalog
   useEffect(() => {
     let mounted = true;
     fetch('/api/cctv/live-catalog')
@@ -118,7 +124,7 @@ export function CctvEdgeConsoleModal({
           ok: false,
           status: 400,
           message:
-            'Wait 1 second for the live video stream to finish buffering before capturing 3 live frames.',
+            'Wait 1 second for the live HD video stream to finish buffering before capturing 3 live frames.',
         });
         return;
       }
@@ -134,7 +140,6 @@ export function CctvEdgeConsoleModal({
         autoDispatchToAdmin: true,
       };
 
-      // Anti-manipulation test: deliberately inject forged claim & mismatched confidence!
       if (testForgedAttack) {
         bodyPayload.claimedClass = 'women_safety_distress';
         bodyPayload.claimedScore = 99;
@@ -183,8 +188,8 @@ export function CctvEdgeConsoleModal({
         ok: true,
         status: res.status,
         message: data.dispatchedReport
-          ? `Server-verified 3 live frames & dispatched Ticket ${data.dispatchedReport.id} to Admin ICCC (${data.consensus?.suggestedDepartment}).`
-          : `Server-verified 3 live frames (${captured.neuralSummary.persons} person, ${captured.neuralSummary.vehicles} vehicles tracked): corridor illumination & pavement normal — zero false alert dispatched!`,
+          ? `Server-verified 3 live HD frames & dispatched Ticket ${data.dispatchedReport.id} to Admin ICCC (${data.consensus?.suggestedDepartment}).`
+          : `Server-verified 3 live HD frames (${captured.neuralSummary.persons} person, ${captured.neuralSummary.vehicles} vehicles tracked): corridor illumination & pavement normal — zero false alert dispatched!`,
         hmacSignature: data.hmacSignature,
         cloudProvider: data.cloudVerification?.provider,
         cloudNote: data.cloudVerification?.note,
@@ -211,12 +216,19 @@ export function CctvEdgeConsoleModal({
   const mutedCls = isDark ? 'text-slate-400' : 'text-[#54656e]';
 
   const activeTracks = liveSummary?.activeTracks ?? [];
+  const resolvedHlsOverride =
+    customHlsUrl ||
+    (selectedCatalogFeed?.streamType === 'hls' ? selectedCatalogFeed.hlsUrl : undefined);
+  const resolvedTflOverride =
+    !customHlsUrl && selectedCatalogFeed?.streamType === 'mp4'
+      ? selectedCatalogFeed.tflId
+      : undefined;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="URBANIX Real-Time Neural AI CCTV Command Console"
+      aria-label="URBANIX Real-Time HD Neural AI CCTV Command Console"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-xs sm:p-5"
       onClick={onClose}
     >
@@ -233,15 +245,15 @@ export function CctvEdgeConsoleModal({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-extrabold tracking-tight">
-                  URBANIX Live Neural AI Surveillance — {selectedNode.poleCode}
+                  URBANIX Live HD Neural AI Surveillance — {selectedNode.poleCode}
                 </h2>
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-500">
-                  REAL LIVE VIDEO · TENSORFLOW.JS COCO-SSD + IOU TRACKER
+                  CONTINUOUS HD HLS ({liveVideoRes} · {liveDisplayFps} FPS) · COCO-SSD + IOU TRACKER
                 </span>
               </div>
               <p className={`text-[11px] ${mutedCls}`}>
-                {selectedNode.name} · {selectedNode.wardLabel} · Live open-source traffic streams
-                (TfL JamCams / DOT HLS) or your real WebRTC device camera
+                {selectedNode.name} · {selectedNode.wardLabel} · Continuous open-source HD HLS
+                (Statens Vegvesen / DOT) + 1080p 60fps WebRTC camera
               </p>
             </div>
           </div>
@@ -266,8 +278,8 @@ export function CctvEdgeConsoleModal({
                 type="button"
                 onClick={() => {
                   setSelectedNode(node);
-                  setSelectedPublicFeed(null);
-                  setActiveHlsUrl(undefined);
+                  setSelectedCatalogFeed(null);
+                  setCustomHlsUrl(undefined);
                   setServerResult(null);
                 }}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
@@ -286,43 +298,45 @@ export function CctvEdgeConsoleModal({
 
         {/* MAIN SPLIT BODY */}
         <div className="fast-scroll grid flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-12">
-          {/* LEFT 7 COLS: REAL LIVE VIDEO STREAM + TENSORFLOW.JS TRACKING + OPEN-SOURCE FEED SWITCHER */}
+          {/* LEFT 7 COLS: REAL LIVE HD VIDEO STREAM + TENSORFLOW.JS TRACKING + OPEN-SOURCE FEED SWITCHER */}
           <div className="space-y-3 lg:col-span-7">
             <LiveAiCctvStream
               node={selectedNode}
-              tflIdOverride={selectedPublicFeed?.tflId}
-              feedLabelOverride={selectedPublicFeed?.name}
-              customHlsUrl={activeHlsUrl}
+              customHlsUrl={resolvedHlsOverride}
+              tflIdOverride={resolvedTflOverride}
+              feedLabelOverride={selectedCatalogFeed?.name}
               captureRef={captureRef}
               onLiveTelemetry={(t) => {
                 setLiveSummary(t.summary);
                 setLivePixel(t.pixelTelemetry);
-                setLiveFps(t.neuralFps);
+                setLiveNeuralFps(t.neuralFps);
+                setLiveDisplayFps(t.displayFps);
+                setLiveVideoRes(t.videoResolution);
                 setLiveBackend(t.backend);
                 setLiveFeedMode(t.feedMode);
               }}
             />
 
-            {/* LIVE PUBLIC OPEN-SOURCE TRAFFIC CAMERA PICKER (24 REAL INTERSECTIONS!) */}
+            {/* LIVE PUBLIC OPEN-SOURCE HD HLS + STREET CAMERA PICKER */}
             <div className={`space-y-2 rounded-xl border p-3 ${subCls}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-500">
                   <Globe className="h-3.5 w-3.5" />
-                  Live Open-Source Public Street Cameras ({catalogFeeds.length || 6} Online)
+                  Live Open-Source HD HLS &amp; Traffic Streams ({catalogFeeds.length || 16} Online)
                 </span>
                 <span className={`text-[10px] ${mutedCls}`}>
-                  Real continuous MP4 traffic video · Zero fixed images
+                  Continuous live MPEG-TS HLS video · Zero fixed images
                 </span>
               </div>
 
               {catalogFeeds.length > 0 && (
                 <select
-                  aria-label="Choose a live public traffic camera stream"
-                  value={selectedPublicFeed?.tflId ?? selectedNode.livePublicTflId}
+                  aria-label="Choose a live public HD traffic camera stream"
+                  value={selectedCatalogFeed?.id ?? ''}
                   onChange={(e) => {
-                    const found = catalogFeeds.find((f) => f.tflId === e.target.value) ?? null;
-                    setSelectedPublicFeed(found);
-                    setActiveHlsUrl(undefined);
+                    const found = catalogFeeds.find((f) => f.id === e.target.value) ?? null;
+                    setSelectedCatalogFeed(found);
+                    setCustomHlsUrl(undefined);
                     setServerResult(null);
                   }}
                   className={`h-9 w-full rounded-lg border px-2.5 text-xs font-semibold ${
@@ -331,9 +345,12 @@ export function CctvEdgeConsoleModal({
                       : 'border-slate-300 bg-white text-slate-900'
                   }`}
                 >
+                  <option value="">
+                    DEFAULT HD HLS · {selectedNode.liveHlsLabel}
+                  </option>
                   {catalogFeeds.map((cam) => (
-                    <option key={cam.tflId} value={cam.tflId}>
-                      LIVE · {cam.name} ({cam.tflId}) — {cam.provider}
+                    <option key={cam.id} value={cam.id}>
+                      [{cam.qualityBadge}] {cam.name} — {cam.provider}
                     </option>
                   ))}
                 </select>
@@ -345,7 +362,7 @@ export function CctvEdgeConsoleModal({
                   type="url"
                   value={hlsInput}
                   onChange={(e) => setHlsInput(e.target.value)}
-                  placeholder="Optional public DOT .m3u8 HLS URL (Caltrans / Vegvesen)..."
+                  placeholder="Optional allowlisted public DOT .m3u8 HLS URL (Vegvesen / Caltrans)..."
                   className={`h-8 flex-1 rounded-lg border px-2.5 text-[11px] ${
                     isDark
                       ? 'border-white/12 bg-[#070e15] text-white placeholder:text-slate-500'
@@ -356,7 +373,8 @@ export function CctvEdgeConsoleModal({
                   type="button"
                   onClick={() => {
                     if (hlsInput.trim().startsWith('https://')) {
-                      setActiveHlsUrl(hlsInput.trim());
+                      setCustomHlsUrl(hlsInput.trim());
+                      setSelectedCatalogFeed(null);
                     }
                   }}
                   className="h-8 rounded-lg bg-cyan-600 px-3 text-[11px] font-bold text-white hover:bg-cyan-500"
@@ -381,7 +399,7 @@ export function CctvEdgeConsoleModal({
                 )}
                 <span>
                   {dispatching
-                    ? 'Verifying 3 Live Frames Server-Side...'
+                    ? 'Verifying 3 Live HD Frames Server-Side...'
                     : 'Capture 3 Live Frames · Verify & Dispatch to Admin'}
                 </span>
               </button>
@@ -407,7 +425,7 @@ export function CctvEdgeConsoleModal({
                   Real-Time Neural Multi-Object Tracker
                 </span>
                 <span className="hud-mono rounded bg-cyan-500/15 px-2 py-0.5 text-[10px] font-extrabold text-cyan-500">
-                  {liveBackend.toUpperCase()} · {liveFps || 8} FPS
+                  {liveBackend.toUpperCase()} · {liveDisplayFps} FPS / {liveNeuralFps || 10} Hz AI
                 </span>
               </div>
 
@@ -444,7 +462,7 @@ export function CctvEdgeConsoleModal({
               <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
                 {activeTracks.length === 0 ? (
                   <div className={`py-2 text-center text-[11px] ${mutedCls}`}>
-                    Running TensorFlow.js COCO-SSD on live video frames...
+                    Running TensorFlow.js COCO-SSD on live HD video frames...
                   </div>
                 ) : (
                   activeTracks.slice(0, 8).map((tr) => (
@@ -493,7 +511,7 @@ export function CctvEdgeConsoleModal({
               </div>
               <p className={`mt-1 leading-relaxed ${mutedCls}`}>
                 {liveSummary?.womenSafetyNote ??
-                  'Evaluating real tracked pedestrian motion & illumination on live stream.'}{' '}
+                  'Evaluating real tracked pedestrian motion & illumination on live HD stream.'}{' '}
                 (In a real emergency always call <strong>112</strong> or <strong>108</strong> directly.)
               </p>
             </div>

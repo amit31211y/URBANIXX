@@ -163,7 +163,7 @@ describe('URBANIX Upgrades Verification (i18n, 108 Zero-Typing SOS, Direct Numbe
     expect(recHtml).toContain('/real-media/landmarks/emblem-ssims.png');
     expect(recHtml).toContain('/real-media/landmarks/emblem-ksrtc.png');
     expect(recHtml).toContain('KA-17 · ULB-001');
-    expect(recHtml).toContain('AUTHENTICATED PUBLIC RECORD');
+    expect(recHtml).toContain('PUBLIC MUNICIPAL RECORD');
   });
 
   it('renders realistic Esri Web Mercator 2D Issue Radar Map (no stretched SVG ovals) & formats auto GPS geo-tag metadata', () => {

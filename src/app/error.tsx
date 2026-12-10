@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { AlertTriangle, Home, RefreshCw } from 'lucide-react';
 
-export default function AppErrorBoundary({
+export default function GlobalError({
   error,
   reset,
 }: {
@@ -11,43 +12,41 @@ export default function AppErrorBoundary({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error('DAVANGERE ONE Runtime Error:', error);
+    console.error('URBANIX route error boundary caught:', error);
   }, [error]);
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-[#090D16] p-6 text-slate-100">
-      <div className="w-full max-w-lg rounded-2xl border border-rose-500/40 bg-slate-900/95 p-6 shadow-2xl space-y-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/20 text-rose-400">
-            <AlertTriangle className="h-5 w-5" />
-          </span>
-          <div>
-            <h2 className="text-base font-extrabold text-white">DAVANGERE ONE — Recovery Mode</h2>
-            <p className="text-xs text-slate-400">
-              A client error occurred (often caused by a stale browser cache after rebuilding).
-            </p>
+    <div className="flex min-h-screen items-center justify-center bg-[#090f14] p-6 text-[#eef3f5]">
+      <div className="w-full max-w-md space-y-4 rounded-2xl border border-amber-500/35 bg-[#101a23] p-6 text-center shadow-2xl">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+          <AlertTriangle className="h-6 w-6" />
+        </div>
+        <h1 className="text-lg font-extrabold">URBANIX Recovered From a View Glitch</h1>
+        <p className="text-xs leading-relaxed text-slate-300">
+          A temporary rendering error interrupted this screen. Your submitted reports and municipal
+          records remain safely stored.
+        </p>
+        {error?.digest && (
+          <div className="hud-mono rounded-lg bg-black/35 px-3 py-1.5 text-[10px] text-slate-400">
+            Ref: {error.digest}
           </div>
-        </div>
-
-        <div className="rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-xs text-rose-300 break-words">
-          {error?.message || 'Unknown client-side error'}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-cyan-400 px-4 text-xs font-extrabold text-slate-950 hover:bg-cyan-300"
-          >
-            <RotateCcw className="h-3.5 w-3.5" /> Hard Reload App
-          </button>
+        )}
+        <div className="flex items-center justify-center gap-2 pt-1">
           <button
             type="button"
             onClick={() => reset()}
-            className="inline-flex h-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-bold text-slate-200 hover:bg-white/10"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0d7480] px-4 text-xs font-extrabold text-white hover:opacity-90"
           >
-            Retry Render
+            <RefreshCw className="h-3.5 w-3.5" />
+            Reload View
           </button>
+          <Link
+            href="/"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-bold text-slate-200 hover:bg-white/10"
+          >
+            <Home className="h-3.5 w-3.5" />
+            Home
+          </Link>
         </div>
       </div>
     </div>

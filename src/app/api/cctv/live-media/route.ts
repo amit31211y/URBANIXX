@@ -1,40 +1,30 @@
 import { NextResponse } from 'next/server';
+import { isAllowedHlsUrl, rewriteHlsManifestForProxy } from '@/lib/cctvHlsProxy';
 
 /**
- * Server-Side Zero-CORS Live Open-Source CCTV Media Proxy
- * (Modeled directly after bilawalsidhu/gods-eye-view CCTV_INTEGRATION.md security policy).
+ * Server-Side Zero-CORS Live Open-Source HD CCTV Media Proxy
+ * (Modeled directly on bilawalsidhu/gods-eye-view CCTV_INTEGRATION.md & stream.js security policy).
  *
  * Security Invariants:
  * - Zero arbitrary SSRF: strictly pins upstream fetches to allowlisted public DOT / TfL origins.
- * - Enforces request timeouts (9s) and hard response byte ceilings (8 MiB).
- * - Serves live street video as same-origin bytes so browser HTML5 <video> and TensorFlow.js
- *   COCO-SSD <canvas> inference read real live pixels with ZERO CORS tainting.
+ * - Enforces request timeouts (10s), redirect refusal (`redirect: 'error'`), and 8 MiB response caps.
+ * - Rewrites master & variant HLS playlists (.m3u8) and proxies MPEG-TS / fMP4 (.ts, .m4s, .mp4)
+ *   segments as same-origin bytes so browser HTML5 <video>, hls.js, and TensorFlow.js COCO-SSD
+ *   read crisp live HD pixels with ZERO CORS tainting.
  */
 
 const TFL_ID_RE = /^\d{5}\.\d{5}$/;
 const TFL_VIDEO_ORIGIN = 'https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/';
 
-const ALLOWED_HLS_HOSTS = new Set([
-  'cwwp2.dot.ca.gov',
-  'wzmedia.dot.ca.gov',
-  'kamera.vegvesen.no',
-]);
-
 const MAX_BYTES = 8 * 1024 * 1024;
-const TIMEOUT_MS = 9000;
+const TIMEOUT_MS = 10_000;
 
-function isAllowedHlsUrl(raw: string): URL | null {
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:') return null;
-    if (parsed.username || parsed.password || parsed.port) return null;
-    if (!ALLOWED_HLS_HOSTS.has(parsed.hostname.toLowerCase())) return null;
-    const p = parsed.pathname.toLowerCase();
-    if (!p.endsWith('.m3u8') && !p.endsWith('.ts')) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+function contentTypeForHlsPath(pathname: string): string {
+  const lower = pathname.toLowerCase();
+  if (lower.endsWith('.m3u8')) return 'application/vnd.apple.mpegurl; charset=utf-8';
+  if (lower.endsWith('.m4s')) return 'video/iso.segment';
+  if (lower.endsWith('.mp4')) return 'video/mp4';
+  return 'video/mp2t';
 }
 
 export async function GET(request: Request) {
@@ -50,7 +40,7 @@ export async function GET(request: Request) {
     const rangeHeader = request.headers.get('range');
     try {
       const upstreamHeaders: Record<string, string> = {
-        'User-Agent': 'urbanix-live-cctv-proxy/1.0',
+        'User-Agent': 'urbanix-live-cctv-proxy/2.0',
       };
       if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
         upstreamHeaders.Range = rangeHeader;
@@ -112,7 +102,7 @@ export async function GET(request: Request) {
       return NextResponse.json(
         {
           error:
-            'HLS URL not on allowlisted public DOT camera origins (cwwp2.dot.ca.gov, wzmedia.dot.ca.gov, kamera.vegvesen.no).',
+            'HLS URL not on allowlisted public DOT camera origins (kamera.vegvesen.no, cwwp2.dot.ca.gov, wzmedia.dot.ca.gov).',
         },
         { status: 400 }
       );
@@ -120,7 +110,10 @@ export async function GET(request: Request) {
 
     try {
       const res = await fetch(validated.href, {
-        headers: { 'User-Agent': 'urbanix-live-cctv-proxy/1.0' },
+        headers: {
+          'User-Agent': 'urbanix-live-cctv-proxy/2.0',
+          Accept: 'application/vnd.apple.mpegurl, video/mp2t, */*',
+        },
         redirect: 'error',
         cache: 'no-store',
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -131,44 +124,35 @@ export async function GET(request: Request) {
 
       if (validated.pathname.toLowerCase().endsWith('.m3u8')) {
         const text = await res.text();
-        if (!text.startsWith('#EXTM3U')) {
+        if (!text.trimStart().startsWith('#EXTM3U')) {
           return NextResponse.json({ error: 'Invalid HLS manifest.' }, { status: 502 });
         }
-        // Rewrite relative segment / child playlist lines back through this same-origin proxy
-        const rewritten = text
-          .split('\n')
-          .map((line) => {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) return line;
-            try {
-              const resolved = new URL(trimmed, validated.href);
-              if (resolved.origin !== validated.origin) return line;
-              return `/api/cctv/live-media?hlsUrl=${encodeURIComponent(resolved.href)}`;
-            } catch {
-              return line;
-            }
-          })
-          .join('\n');
-
+        const rewritten = rewriteHlsManifestForProxy(text, validated);
         return new Response(rewritten, {
           status: 200,
           headers: {
-            'Content-Type': 'application/vnd.apple.mpegurl',
-            'Cache-Control': 'no-store',
+            'Content-Type': contentTypeForHlsPath(validated.pathname),
+            'Cache-Control': 'no-store, max-age=0',
             'X-CCTV-Origin': validated.hostname,
           },
         });
       }
 
+      const contentLen = Number(res.headers.get('content-length') || '0');
+      if (contentLen > MAX_BYTES) {
+        return NextResponse.json({ error: 'HLS segment too large.' }, { status: 502 });
+      }
       const buf = await res.arrayBuffer();
       if (buf.byteLength > MAX_BYTES) {
         return NextResponse.json({ error: 'HLS segment too large.' }, { status: 502 });
       }
+
       return new Response(buf, {
         status: 200,
         headers: {
-          'Content-Type': 'video/mp2t',
-          'Cache-Control': 'no-store',
+          'Content-Type': contentTypeForHlsPath(validated.pathname),
+          'Content-Length': String(buf.byteLength),
+          'Cache-Control': 'public, max-age=15',
           'X-CCTV-Origin': validated.hostname,
         },
       });
@@ -181,7 +165,7 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json(
-    { error: 'Supply ?tflId=<00001.07450> or allowlisted ?hlsUrl=<https://...m3u8>' },
+    { error: 'Supply ?hlsUrl=<https://kamera.vegvesen.no/.../manifest.m3u8> or ?tflId=<00001.07450>' },
     { status: 400 }
   );
 }

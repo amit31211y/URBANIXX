@@ -74,6 +74,8 @@ import type {
   ThreeWorldFocusTarget,
   UserStreetLocation,
 } from './DavangereThreeGameWorld';
+import type { TacticalOpticalMode } from '@/domain/godsEyeIntel';
+import { GodsEyeCompactStrip, useGodsEyeLiveIntel } from './GodsEyeIntelHud';
 import { Emergency108App } from './Emergency108App';
 import { GeoSatelliteStreetModal, type GeoInspectionTarget } from './GeoSatelliteStreetModal';
 import { MobilePhonePreviewStudio } from './MobilePhonePreviewStudio';
@@ -186,6 +188,18 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
   const [cctvDockStatus, setCctvDockStatus] = useState<string | null>(null);
   const [activeCctvModalNode, setActiveCctvModalNode] = useState<DavangereCctvNode | null>(null);
   const [cctvAlertStates, setCctvAlertStates] = useState<Record<string, CctvNodeAlertState>>({});
+  const [opticalMode, setOpticalMode] = useState<TacticalOpticalMode>('std');
+  const [showAirspace, setShowAirspace] = useState(true);
+  const [cinematicOrbit3D, setCinematicOrbit3D] = useState(false);
+  const [topDownViewSeq, setTopDownViewSeq] = useState(0);
+  const [cameraHud, setCameraHud] = useState<{
+    lat: number;
+    lon: number;
+    altM: number;
+    bearing: number;
+    fps: number;
+  }>({ lat: DAVANGERE_CENTER[1], lon: DAVANGERE_CENTER[0], altM: 740, bearing: 0, fps: 60 });
+  const { intel: liveIntel } = useGodsEyeLiveIntel(60_000);
   const [reports, setReports] = useState<CivicReport[]>(initialReports);
 
   const openMapMode = useCallback((next: MapDisplayMode) => {
@@ -477,6 +491,13 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
     if (compassIconRef.current) {
       compassIconRef.current.style.transform = `rotate(${-t.bearingDeg}deg)`;
     }
+    setCameraHud({
+      lat: t.coordinate[1],
+      lon: t.coordinate[0],
+      altM: t.altitudeMeters,
+      bearing: Math.round(t.bearingDeg),
+      fps: t.fps,
+    });
   }, []);
 
   const effectiveLayers: MapLayerVisibility = useMemo(() => {
@@ -2001,8 +2022,12 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   vehicles={vehicles}
                   wasteVehicles={wasteVehicles}
                   layerVisibility={effectiveLayers}
-                  cinematicOrbit={false}
+                  cinematicOrbit={cinematicOrbit3D}
+                  topDownViewSeq={topDownViewSeq}
                   resetNorthSeq={resetNorthSeq}
+                  opticalMode={opticalMode}
+                  liveAircraft={liveIntel?.airspace.aircraft ?? []}
+                  showAirspace={showAirspace}
                   selectedLandmarkId={
                     sheetSelection?.kind === 'landmark' ? sheetSelection.landmarkId : null
                   }
@@ -2074,6 +2099,7 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   cctvNodes={DAVANGERE_CCTV_NODES}
                   cctvAlertStates={cctvAlertStates}
                   showCctvLayer={showCctvLayer}
+                  opticalMode={opticalMode}
                   onToggleCctvLayer={() => setShowCctvLayer((v) => !v)}
                   onSelectCctvNode={(node) => {
                     setDockedCctvNode(node);
@@ -2246,6 +2272,41 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                   ))}
                 </div>
               )}
+
+              {/* GOD'S-EYE-VIEW TACTICAL OPTICAL MODES (STD / OPS / NVG / FLIR) */}
+              <div
+                role="tablist"
+                aria-label="God's Eye tactical optics"
+                className={`hidden items-center rounded-lg border p-1 text-[10.5px] font-extrabold md:flex ${mapControlPillCls}`}
+              >
+                {(
+                  [
+                    { id: 'std', label: 'STD' },
+                    { id: 'ops', label: 'OPS' },
+                    { id: 'nvg', label: 'NVG' },
+                    { id: 'flir', label: 'FLIR' },
+                  ] as Array<{ id: TacticalOpticalMode; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={opticalMode === opt.id}
+                    onClick={() => setOpticalMode(opt.id)}
+                    className={`hud-mono rounded-md px-2 py-1 transition ${
+                      opticalMode === opt.id
+                        ? opt.id === 'nvg'
+                          ? 'bg-emerald-500 text-slate-950'
+                          : opt.id === 'flir'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'app-tab-active'
+                        : 'bg-transparent opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* TOP-RIGHT COMPASS, ZOOM & LAYERS (3D Simulator only — 2D Map has its own controls) */}
@@ -2326,40 +2387,121 @@ export function DavangereOnePlatform({ initialReports }: DavangereOnePlatformPro
                       />
                     </label>
                   ))}
+                  <label className="flex cursor-pointer items-center justify-between border-t border-current/10 pt-1.5 mt-1 text-[11px]">
+                    <span>CCTV Poles (6)</span>
+                    <input
+                      type="checkbox"
+                      checked={showCctvLayer}
+                      onChange={(e) => setShowCctvLayer(e.target.checked)}
+                    />
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-between py-1 text-[11px]">
+                    <span>ADS-B Airspace</span>
+                    <input
+                      type="checkbox"
+                      checked={showAirspace}
+                      onChange={(e) => setShowAirspace(e.target.checked)}
+                    />
+                  </label>
                 </div>
               )}
               </div>
             )}
 
-            {/* BOTTOM-LEFT NEARBY AMBULANCE STATUS CHIP */}
-            {!sheetSelection && workspace !== 'roads' && workspace !== 'waste' && (
-              <button
-                type="button"
-                onClick={() => {
-                  flyTo(nearbyToast.coordinate, { ambulanceId: nearbyToast.targetId, dist: 34 });
-                  setClickCounter((c) => c + 1);
-                  setSheetSelection({
-                    kind: 'ambulance',
-                    ambulanceId: nearbyToast.targetId,
-                    clickSeq: clickCounter + 1,
-                  });
-                }}
-                className={`pointer-events-auto absolute bottom-3 left-3 z-20 flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left shadow-lg transition hover:border-[#be123c] ${sheetCls}`}
-              >
-                <img
-                  src={nearbyToast.photoUrl}
-                  alt="108 Ambulance"
-                  className="h-9 w-12 rounded object-cover"
+            {/* BOTTOM-LEFT GOD'S EYE LIVE INTEL PILL + EXPANDABLE SPATIAL DRAWER */}
+            {!sheetSelection && (
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col items-start gap-2">
+                {workspace !== 'roads' && workspace !== 'waste' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      flyTo(nearbyToast.coordinate, { ambulanceId: nearbyToast.targetId, dist: 34 });
+                      setClickCounter((c) => c + 1);
+                      setSheetSelection({
+                        kind: 'ambulance',
+                        ambulanceId: nearbyToast.targetId,
+                        clickSeq: clickCounter + 1,
+                      });
+                    }}
+                    className={`pointer-events-auto flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left shadow-lg transition hover:border-[#be123c] ${sheetCls}`}
+                  >
+                    <img
+                      src={nearbyToast.photoUrl}
+                      alt="108 Ambulance"
+                      className="h-8 w-11 rounded object-cover"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-bold text-[#9f1239] dark:text-rose-300">
+                        {copy.ambNearbyTitle}
+                      </div>
+                      <div className="text-[10.5px] opacity-85">
+                        {nearbyToast.km} km · {watchPlace?.label ?? 'PJ Extension'}
+                      </div>
+                    </div>
+                  </button>
+                )}
+
+                <GodsEyeCompactStrip
+                  intel={liveIntel}
+                  showAirspace={showAirspace}
+                  onToggleAirspace={() => setShowAirspace((s) => !s)}
                 />
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-[#9f1239] dark:text-rose-300">
-                    {copy.ambNearbyTitle}
-                  </div>
-                  <div className="text-[11px] opacity-85">
-                    {nearbyToast.km} km · {watchPlace?.label ?? 'PJ Extension'}
-                  </div>
-                </div>
-              </button>
+              </div>
+            )}
+
+            {/* GOD'S EYE 3D TACTICAL CAMERA PRESETS & LIVE TELEMETRY (CLEAN SINGLE-LINE ROW BELOW TOP BAR — ZERO OVERLAP!) */}
+            {mapMode === '3d' && !dropPinMode && (
+              <div className="pointer-events-auto absolute left-3 top-14 z-20 hidden max-w-[calc(100%-76px)] items-center gap-1 overflow-x-auto whitespace-nowrap rounded-xl border border-cyan-400/35 bg-[#07111a]/90 px-2 py-1 text-[10px] font-bold text-slate-200 shadow-xl backdrop-blur-md md:flex">
+                {(
+                  [
+                    { label: 'Overview', coord: DAVANGERE_CENTER, dist: 92 },
+                    { label: 'Jayadeva', coord: [75.9212, 14.4633] as LngLat, dist: 34 },
+                    { label: 'Kundavada', coord: [75.8995, 14.4472] as LngLat, dist: 48 },
+                    { label: 'BIET', coord: [75.9035, 14.4428] as LngLat, dist: 36 },
+                  ] as const
+                ).map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setCinematicOrbit3D(false);
+                      flyTo(preset.coord, { dist: preset.dist });
+                    }}
+                    className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 hover:bg-cyan-500/20 hover:text-cyan-300"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <span className="h-3.5 w-px shrink-0 bg-white/15" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCinematicOrbit3D(false);
+                    setTopDownViewSeq((n) => n + 1);
+                  }}
+                  title="90° Nadir Satellite Alignment View"
+                  className="hud-mono shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-cyan-300 hover:bg-cyan-500/20"
+                >
+                  90° SAT
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCinematicOrbit3D((o) => !o)}
+                  title="Toggle 360° Autonomous Recon Orbit"
+                  className={`hud-mono shrink-0 whitespace-nowrap rounded-md px-2 py-1 ${
+                    cinematicOrbit3D
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-emerald-300 hover:bg-emerald-500/20'
+                  }`}
+                >
+                  360° ORBIT
+                </button>
+                <span className="hidden h-3.5 w-px shrink-0 bg-white/15 xl:inline-block" />
+                <span className="hud-mono hidden shrink-0 whitespace-nowrap px-1.5 text-[9.5px] text-slate-400 xl:inline">
+                  {cameraHud.lat.toFixed(4)}°N {cameraHud.lon.toFixed(4)}°E · {cameraHud.altM}m ·{' '}
+                  <strong className="text-emerald-400">{cameraHud.fps} FPS</strong>
+                </span>
+              </div>
             )}
 
             {/* BOTTOM-RIGHT 3D PAUSE/PLAY TOGGLE */}

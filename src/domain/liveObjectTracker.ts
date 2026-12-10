@@ -92,6 +92,31 @@ export function computeBboxIou(
   return inter / (areaA + areaB - inter);
 }
 
+/**
+ * Predicts a tracked bounding box's smooth 60 FPS display position between
+ * neural inference updates using damped constant-velocity extrapolation.
+ */
+export function extrapolateTrackBboxForFrame(
+  track: Pick<TrackedLiveObject, 'bbox' | 'vxPxPerSec' | 'vyPxPerSec' | 'lastSeenMs'>,
+  nowMs: number,
+  frameWidth: number,
+  frameHeight: number,
+  maxLeadMs = 220
+): [number, number, number, number] {
+  const elapsedMs = Math.max(0, Math.min(maxLeadMs, nowMs - track.lastSeenMs));
+  const dtSec = elapsedMs / 1000;
+  // Gentle damping prevents overshoot if an object stops abruptly
+  const damp = 0.72;
+  const [bx, by, bw, bh] = track.bbox;
+  const maxDx = Math.max(24, bw * 0.65);
+  const maxDy = Math.max(24, bh * 0.65);
+  const dx = Math.max(-maxDx, Math.min(maxDx, track.vxPxPerSec * dtSec * damp));
+  const dy = Math.max(-maxDy, Math.min(maxDy, track.vyPxPerSec * dtSec * damp));
+  const nx = Math.max(0, Math.min(Math.max(0, frameWidth - bw), bx + dx));
+  const ny = Math.max(0, Math.min(Math.max(0, frameHeight - bh), by + dy));
+  return [nx, ny, bw, bh];
+}
+
 const RELEVANT_CLASSES = new Set([
   'person',
   'bicycle',

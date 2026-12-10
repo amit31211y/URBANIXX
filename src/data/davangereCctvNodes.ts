@@ -29,7 +29,11 @@ export interface DavangereCctvNode {
   womenSafetyZone: boolean;
   monitoredCapabilities: CctvDetectionClass[];
   defaultScenario: Exclude<CctvDetectionClass, 'normal_clear' | 'camera_tamper_attempt'>;
-  /** Verified live open-source public traffic MP4 feed ID (TfL JamCams Open Data — real live video!) */
+  /** Primary High-Resolution Continuous Live HLS stream (Statens Vegvesen Norway Open Traffic HLS) */
+  liveHlsUrl: string;
+  liveHlsLabel: string;
+  liveHlsProvider: string;
+  /** Secondary Fallback Live Public Traffic MP4 feed ID (TfL JamCams Open Data) */
   livePublicTflId: string;
   livePublicFeedLabel: string;
   livePublicProvider: string;
@@ -61,15 +65,18 @@ export const DAVANGERE_CCTV_NODES: DavangereCctvNode[] = [
       'women_safety_distress',
     ],
     defaultScenario: 'waterlogging_waste',
+    liveHlsUrl: 'https://kamera.vegvesen.no/public/0329007_1/manifest.m3u8',
+    liveHlsLabel: 'E18 Fiskevollbukta Oslo Live HD HLS (800×600)',
+    liveHlsProvider: 'Statens Vegvesen Open Traffic HLS (Keyless)',
     livePublicTflId: '00001.07450',
-    livePublicFeedLabel: 'Piccadilly Circus Live Junction (TfL Open Video)',
+    livePublicFeedLabel: 'Piccadilly Circus Live Junction (TfL Fallback)',
     livePublicProvider: 'Transport for London JamCams (Keyless Open Data)',
     referenceNormalImage: '/real-media/roadtrace/dvg-real/dscl-ksrtc-pb-road.jpg',
     referenceIssueImage: '/real-media/feed-road-waterlogging.jpg',
     linkedIssueCategory: 'drainage_flooding',
     assignedDepartment: 'DCC Stormwater & UGD Drainage Wing',
     sourceDisclosure:
-      'Live real-time open-source traffic video via TfL JamCams + WebRTC device camera (never a fixed image)',
+      'Live continuous high-resolution HLS traffic video (Statens Vegvesen Open Data) + 1080p 60fps WebRTC device camera',
   },
   {
     id: 'cam-dvg-02',
@@ -91,15 +98,18 @@ export const DAVANGERE_CCTV_NODES: DavangereCctvNode[] = [
       'broken_footpath_obstruction',
     ],
     defaultScenario: 'women_safety_distress',
+    liveHlsUrl: 'https://kamera.vegvesen.no/public/0329004_1/manifest.m3u8',
+    liveHlsLabel: 'E6 Furuset Oslo Live HD HLS (800×600)',
+    liveHlsProvider: 'Statens Vegvesen Open Traffic HLS (Keyless)',
     livePublicTflId: '00001.06600',
-    livePublicFeedLabel: 'Cromwell Rd / Earls Court Live Crossing (TfL Open Video)',
+    livePublicFeedLabel: 'Cromwell Rd / Earls Court Live Crossing (TfL Fallback)',
     livePublicProvider: 'Transport for London JamCams (Keyless Open Data)',
     referenceNormalImage: '/real-media/roadtrace/dvg-real/dscl-chowkipete-2024.jpg',
     referenceIssueImage: '/real-media/roadtrace/avk-road-before.jpg',
     linkedIssueCategory: 'streetlight_out',
     assignedDepartment: 'Davangere Police 112 Safe-City Desk & BESCOM Streetlighting',
     sourceDisclosure:
-      'Live real-time open-source traffic video via TfL JamCams + WebRTC device camera (never a fixed image)',
+      'Live continuous high-resolution HLS traffic video (Statens Vegvesen Open Data) + 1080p 60fps WebRTC device camera',
   },
   {
     id: 'cam-dvg-03',
@@ -121,15 +131,18 @@ export const DAVANGERE_CCTV_NODES: DavangereCctvNode[] = [
       'women_safety_distress',
     ],
     defaultScenario: 'broken_footpath_obstruction',
+    liveHlsUrl: 'https://kamera.vegvesen.no/public/3000061_1/manifest.m3u8',
+    liveHlsLabel: 'E39 Fjøsangerveien Bergen Live HD HLS (800×600)',
+    liveHlsProvider: 'Statens Vegvesen Open Traffic HLS (Keyless)',
     livePublicTflId: '00001.03675',
-    livePublicFeedLabel: 'Blackheath Rd / Greenwich High Rd Live Feed (TfL Open Video)',
+    livePublicFeedLabel: 'Blackheath Rd / Greenwich High Rd Live Feed (TfL Fallback)',
     livePublicProvider: 'Transport for London JamCams (Keyless Open Data)',
     referenceNormalImage: '/real-media/roadtrace/dvg-real/dscl-mandipet-alt.jpg',
     referenceIssueImage: '/real-media/feed-damaged-footpath.jpg',
     linkedIssueCategory: 'broken_footpath',
     assignedDepartment: 'DCC Engineering & Smart Roads (DSCL ABD)',
     sourceDisclosure:
-      'Live real-time open-source traffic video via TfL JamCams + WebRTC device camera (never a fixed image)',
+      'Live continuous high-resolution HLS traffic video (Statens Vegvesen Open Data) + 1080p 60fps WebRTC device camera',
   },
   {
     id: 'cam-dvg-04',
@@ -151,15 +164,18 @@ export const DAVANGERE_CCTV_NODES: DavangereCctvNode[] = [
       'streetlight_outage',
     ],
     defaultScenario: 'women_safety_distress',
+    liveHlsUrl: 'https://kamera.vegvesen.no/public/1229029_2/manifest.m3u8',
+    liveHlsLabel: 'E39 Fjøsangerveien Toll Corridor Live HD HLS (800×600)',
+    liveHlsProvider: 'Statens Vegvesen Open Traffic HLS (Keyless)',
     livePublicTflId: '00001.02151',
-    livePublicFeedLabel: 'Romford Rd / Tennyson Rd Bus Corridor (TfL Open Video)',
+    livePublicFeedLabel: 'Romford Rd / Tennyson Rd Bus Corridor (TfL Fallback)',
     livePublicProvider: 'Transport for London JamCams (Keyless Open Data)',
     referenceNormalImage: '/real-media/feed-bus-shelter.jpg',
     referenceIssueImage: '/real-media/roadtrace/pb-road-before.jpg',
     linkedIssueCategory: 'bus_stop_damage',
     assignedDepartment: 'Davangere Police 112 Safe-City Desk & KSRTC Ops',
     sourceDisclosure:
-      'Live real-time open-source traffic video via TfL JamCams + WebRTC device camera (never a fixed image)',
+      'Live continuous high-resolution HLS traffic video (Statens Vegvesen Open Data) + 1080p 60fps WebRTC device camera',
   },
   {
     id: 'cam-dvg-05',
@@ -181,15 +197,18 @@ export const DAVANGERE_CCTV_NODES: DavangereCctvNode[] = [
       'waterlogging_waste',
     ],
     defaultScenario: 'streetlight_outage',
+    liveHlsUrl: 'https://kamera.vegvesen.no/public/3000858_1/manifest.m3u8',
+    liveHlsLabel: 'E18 Varoddbrua Bridge Live HD HLS (800×600)',
+    liveHlsProvider: 'Statens Vegvesen Open Traffic HLS (Keyless)',
     livePublicTflId: '00001.09747',
-    livePublicFeedLabel: 'Edgware Way / Broadfields Ave Arterial (TfL Open Video)',
+    livePublicFeedLabel: 'Edgware Way / Broadfields Ave Arterial (TfL Fallback)',
     livePublicProvider: 'Transport for London JamCams (Keyless Open Data)',
     referenceNormalImage: '/real-media/roadtrace/dvg-real/dscl-mg-road-2024.jpg',
     referenceIssueImage: '/real-media/roadtrace/shamanur-road-before.jpg',
     linkedIssueCategory: 'streetlight_out',
     assignedDepartment: 'BESCOM / DCC Streetlighting & Roads Wing',
     sourceDisclosure:
-      'Live real-time open-source traffic video via TfL JamCams + WebRTC device camera (never a fixed image)',
+      'Live continuous high-resolution HLS traffic video (Statens Vegvesen Open Data) + 1080p 60fps WebRTC device camera',
   },
   {
     id: 'cam-dvg-06',
@@ -211,15 +230,18 @@ export const DAVANGERE_CCTV_NODES: DavangereCctvNode[] = [
       'women_safety_distress',
     ],
     defaultScenario: 'pothole_road_damage',
+    liveHlsUrl: 'https://kamera.vegvesen.no/public/0529004_1/manifest.m3u8',
+    liveHlsLabel: 'E6 Vingnes Highway Live HD HLS (800×600)',
+    liveHlsProvider: 'Statens Vegvesen Open Traffic HLS (Keyless)',
     livePublicTflId: '00002.00865',
-    livePublicFeedLabel: 'A406 Billet Underpass Live Highway (TfL Open Video)',
+    livePublicFeedLabel: 'A406 Billet Underpass Live Highway (TfL Fallback)',
     livePublicProvider: 'Transport for London JamCams (Keyless Open Data)',
     referenceNormalImage: '/real-media/roadtrace/dvg-real/dscl-mandipet-2024.jpg',
     referenceIssueImage: '/real-media/roadtrace/dvg-real/wm-driving-potholes.jpg',
     linkedIssueCategory: 'road_pothole',
     assignedDepartment: 'DCC Roads & Utility Restoration Cell',
     sourceDisclosure:
-      'Live real-time open-source traffic video via TfL JamCams + WebRTC device camera (never a fixed image)',
+      'Live continuous high-resolution HLS traffic video (Statens Vegvesen Open Data) + 1080p 60fps WebRTC device camera',
   },
 ];
 

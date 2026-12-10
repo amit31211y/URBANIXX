@@ -118,7 +118,9 @@ export default async function StatusAndPilotPage() {
               <li>• 6-Gate On-Site &amp; External DSLR EXIF verification + server-signed resolution token (`HTTP 422` without token).</li>
               <li>• Closed-loop Citizen Post-Repair Confirmation (`Yes — Fixed` / `No — Not Fixed` auto-reopen).</li>
               <li>• 120m Duplicate Detection with Officer Merge/Keep decision + transparent weighted Priority Score formula.</li>
-              <li>• 2D-first lightweight mobile map default with optional 3D view.</li>
+              <li>• Live God&apos;s-Eye Spatial Intel (`/api/live-intel`): keyless Open-Meteo Weather &amp; CAMS AQI, `adsb.lol` overhead flights, USGS Seismic &amp; CelesTrak ISS orbit (45s server cache).</li>
+              <li>• Live HD Continuous HLS CCTV (`Statens Vegvesen` + `TfL` fallback + 1080p 60fps WebRTC) with browser TensorFlow.js COCO-SSD WebGL multi-object tracking &amp; anti-tamper 3-frame server guard.</li>
+              <li>• 2D-first lightweight mobile map default with optional 3D City Twin (`STD / OPS / NVG / FLIR`).</li>
             </ul>
           </div>
 

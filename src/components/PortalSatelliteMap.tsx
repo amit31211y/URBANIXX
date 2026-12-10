@@ -26,6 +26,7 @@ import {
   haversineMeters,
   interpolateAlongLine,
 } from '@/domain/busProvider';
+import type { TacticalOpticalMode } from '@/domain/godsEyeIntel';
 import type { LngLat } from '@/domain/types';
 
 export interface PortalMapMarker {
@@ -35,7 +36,7 @@ export interface PortalMapMarker {
   coordinate: LngLat;
   color: string;
   badge?: string;
-  iconType?: 'rail' | 'health' | 'nature' | 'heritage' | 'civic' | 'edu' | 'cctv' | 'default';
+  iconType?: 'rail' | 'health' | 'nature' | 'heritage' | 'civic' | 'edu' | 'cctv' | 'plane' | 'default';
   active?: boolean;
   /** When true, marker glides smoothly at 60fps along its real road polyline (zero jumping!) */
   moving?: boolean;
@@ -78,6 +79,8 @@ interface PortalSatelliteMapProps {
   showCctvLayer?: boolean;
   onToggleCctvLayer?: () => void;
   onSelectCctvNode?: (node: DavangereCctvNode) => void;
+  /** God's-Eye-View Tactical Optical Mode (STD / OPS / NVG / FLIR) */
+  opticalMode?: TacticalOpticalMode;
   focusCoord?: { coord: LngLat; zoom?: number; seq: number } | null;
   heightClass?: string;
   dropPinMode?: boolean;
@@ -277,6 +280,7 @@ const ICON_SVG: Record<string, string> = {
   civic:
     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 2 7h20Z"/></svg>',
   cctv: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>',
+  plane: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>',
   default:
     '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
 };
@@ -375,6 +379,7 @@ export const PortalSatelliteMap = React.memo(function PortalSatelliteMap({
   showCctvLayer = true,
   onToggleCctvLayer,
   onSelectCctvNode,
+  opticalMode = 'std',
   focusCoord,
   heightClass,
   dropPinMode = false,
@@ -1054,7 +1059,22 @@ export const PortalSatelliteMap = React.memo(function PortalSatelliteMap({
           dropPinMode ? 'cursor-crosshair' : ''
         }`}
       >
-        <div ref={containerRef} className="absolute inset-0 h-full w-full" aria-label={title} />
+        <div
+          ref={containerRef}
+          style={{
+            filter:
+              opticalMode === 'ops'
+                ? 'contrast(1.16) saturate(0.72) brightness(0.84) hue-rotate(175deg)'
+                : opticalMode === 'nvg'
+                ? 'contrast(1.36) brightness(1.06) sepia(0.9) hue-rotate(84deg) saturate(1.9)'
+                : opticalMode === 'flir'
+                ? 'contrast(1.45) saturate(2.3) hue-rotate(196deg) brightness(0.95)'
+                : 'none',
+            transition: 'filter 220ms ease',
+          }}
+          className="absolute inset-0 h-full w-full"
+          aria-label={title}
+        />
 
         {/* Live Glowing Green Line Telemetry Pill (Home -> Tracked Vehicle) */}
         {greenConnector && connectorDistLabel && (

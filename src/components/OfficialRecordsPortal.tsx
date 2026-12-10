@@ -82,7 +82,7 @@ export function OfficialRecordsPortal({
       eyebrow: 'DAVANGERE OFFICIAL PUBLIC RECORDS & DIRECTORY',
       title: 'Verified Davangere Contacts, 24×7 Hospitals & Government Portals',
       subtitle:
-        '100% authentic, publicly verified Davangere City Corporation (DCC), Smart City (DSCL), Hospital Emergency Desks, Police, KSRTC, BESCOM, PWD, NHAI & KPPP records — zero fake or placeholder numbers.',
+        'Publicly referenced Davangere City Corporation (DCC), Smart City (DSCL), Hospital Emergency Desks, Police, KSRTC, BESCOM, PWD, NHAI & KPPP records — zero placeholder numbers.',
       all: 'All Records',
       municipal: 'Municipal & DSCL',
       hospitals: '24×7 Hospitals',
@@ -92,8 +92,8 @@ export function OfficialRecordsPortal({
       search: 'Search office, hospital, phone number or address...',
       callNow: 'Call',
       openPortal: 'Official Portal',
-      verifiedBadge: 'AUTHENTICATED PUBLIC RECORD',
-      openArena: 'Open Contractor Leaderboard →',
+      verifiedBadge: 'PUBLIC MUNICIPAL RECORD',
+      openArena: 'Open CityPulse Verification →',
     };
   }, [locale]);
 
